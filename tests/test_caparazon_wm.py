@@ -159,6 +159,29 @@ esac
 exit 1
 """
 
+FAKE_DDCUTIL_FAIL = """#!/bin/sh
+exit 1
+"""
+
+FAKE_BRIGHTNESSCTL = """#!/bin/sh
+value=500
+if [ -n "$FAKE_BACKLIGHT_VALUE_FILE" ] && [ -f "$FAKE_BACKLIGHT_VALUE_FILE" ]; then
+  value=$(cat "$FAKE_BACKLIGHT_VALUE_FILE")
+fi
+case " $* " in
+  *" info "*)
+    printf 'intel_backlight,backlight,%s,50%%,1000\\n' "$value"
+    exit 0 ;;
+  *" set "*)
+    for last_arg in "$@"; do :; done
+    if [ -n "$FAKE_BACKLIGHT_VALUE_FILE" ]; then
+      printf '%s\\n' "$last_arg" > "$FAKE_BACKLIGHT_VALUE_FILE"
+    fi
+    exit 0 ;;
+esac
+exit 1
+"""
+
 FAKE_XDG_USER_DIR = """#!/bin/sh
 case "$1" in
   PICTURES) printf '%s\\n' "$FAKE_PICTURES" ;;
@@ -1562,6 +1585,45 @@ def test_brightness_is_unavailable_without_ddcutil(tmp_path: Path) -> None:
     assert doc["available"] is False
     assert doc["value"] is None
     assert doc["error"]
+
+
+def test_brightness_falls_back_to_the_internal_panel() -> None:
+    result = _run_cli(
+        ["brightness"],
+        fake_bin={
+            "ddcutil": FAKE_DDCUTIL_FAIL,
+            "brightnessctl": FAKE_BRIGHTNESSCTL,
+        },
+    )
+
+    assert result.returncode == 0, result.stderr
+    doc = json.loads(result.stdout)
+    assert doc["available"] is True
+    assert doc["backend"] == "brightnessctl"
+    assert doc["display"] == "intel_backlight"
+    assert doc["value"] == 500
+    assert doc["max"] == 1000
+    assert doc["percent"] == 50
+    assert doc["error"] is None
+
+
+def test_brightness_set_uses_the_internal_panel(tmp_path: Path) -> None:
+    value_file = tmp_path / "backlight-value"
+    value_file.write_text("500\n", encoding="utf-8")
+    result = _run_cli(
+        ["brightness", "--set", "42"],
+        env_extra={"FAKE_BACKLIGHT_VALUE_FILE": str(value_file)},
+        fake_bin={
+            "ddcutil": FAKE_DDCUTIL_FAIL,
+            "brightnessctl": FAKE_BRIGHTNESSCTL,
+        },
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert value_file.read_text(encoding="utf-8").strip() == "420"
+    doc = json.loads(result.stdout)
+    assert doc["backend"] == "brightnessctl"
+    assert doc["percent"] == 42
 
 
 def test_brightness_set_writes_and_verifies_the_value(tmp_path: Path) -> None:

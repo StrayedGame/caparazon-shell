@@ -167,6 +167,8 @@ reinstalar el paquete `quickshell` para que coincida con la versión de Qt.
 | Paquete | Para qué |
 | --- | --- |
 | `cava` | Espectro de música del modo compacto |
+| `brightnessctl` | Brillo de la pantalla interna del portátil |
+| `ddcutil` | Brillo DDC/CI de monitores externos |
 | `flatpak` + `com.dec05eba.gpu_screen_recorder` | Grabación de pantalla desde Configs rápidas |
 | `xdg-utils` | `xdg-open`: abrir los ajustes del calendario |
 | `procps` / `procps-ng` | `pkill`: limpiar el proceso del feed de espectro |
@@ -265,10 +267,11 @@ Qt («built against Qt X but the system has updated to Qt Y»), reinstálalo:
 sudo pacman -Syu quickshell
 ```
 
-Las dependencias opcionales (`cava`, `flatpak`, `xdg-utils`, `procps`,
-`python-gi` / `python-gobject`) no impiden arrancar la shell: solo se pierden
-esas funciones. Instálalas cuando quieras; los paquetes están en la tabla de
-[Opcionales](#opcionales). El grabador de pantalla necesita además el Flatpak:
+Las dependencias opcionales (`cava`, `brightnessctl`, `ddcutil`, `flatpak`,
+`xdg-utils`, `procps`, `python-gi` / `python-gobject`) no impiden arrancar la
+shell: solo se pierden esas funciones. Instálalas cuando quieras; los paquetes
+están en la tabla de [Opcionales](#opcionales). El grabador de pantalla
+necesita además el Flatpak:
 
 ```bash
 flatpak install --user flathub com.dec05eba.gpu_screen_recorder

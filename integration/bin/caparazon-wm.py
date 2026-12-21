@@ -1181,6 +1181,8 @@ class BrightnessState:
 def _brightness_unavailable(
     error: str,
     display: str = "",
+    *,
+    backend: str = "ddcutil",
 ) -> BrightnessState:
     return BrightnessState(
         available=False,
@@ -1188,7 +1190,7 @@ def _brightness_unavailable(
         max_value=None,
         percent=None,
         display=display,
-        backend="ddcutil",
+        backend=backend,
         error=error,
     )
 
@@ -1265,7 +1267,7 @@ def _ddc_read_brightness(
     return int(match.group(1)), int(match.group(2))
 
 
-def brightness_state() -> BrightnessState:
+def _ddc_brightness_state() -> BrightnessState:
     tool = shutil.which("ddcutil")
     if tool is None:
         return _brightness_unavailable("ddcutil no está instalado")
@@ -1296,6 +1298,63 @@ def brightness_state() -> BrightnessState:
     )
 
 
+def _backlight_devices(tool: str) -> list[tuple[str, int, int]]:
+    """Dispositivos de luz de fondo que brightnessctl puede controlar."""
+    probe = run([tool, "-m", "-c", "backlight", "info"])
+    if probe.returncode != 0:
+        return []
+    devices: list[tuple[str, int, int]] = []
+    for line in probe.stdout.splitlines():
+        parts = line.strip().split(",")
+        if len(parts) < 5:
+            continue
+        name = parts[0].strip()
+        try:
+            current = int(parts[2])
+            maximum = int(parts[4])
+        except ValueError:
+            continue
+        if name and maximum > 0:
+            devices.append((name, current, maximum))
+    return devices
+
+
+def _backlight_brightness_state(tool: str) -> BrightnessState:
+    devices = _backlight_devices(tool)
+    if not devices:
+        return _brightness_unavailable(
+            "no hay una pantalla interna con brillo ajustable",
+            backend="brightnessctl",
+        )
+    name, value, max_value = devices[0]
+    percent = round(value * 100 / max_value)
+    return BrightnessState(
+        available=True,
+        value=value,
+        max_value=max_value,
+        percent=percent,
+        display=name,
+        backend="brightnessctl",
+        error=None,
+    )
+
+
+def brightness_state() -> BrightnessState:
+    ddc = _ddc_brightness_state()
+    if ddc.available:
+        return ddc
+    tool = shutil.which("brightnessctl")
+    if tool is None:
+        return ddc
+    backlight = _backlight_brightness_state(tool)
+    if backlight.available:
+        return backlight
+    return _brightness_unavailable(
+        f"{ddc.error}; {backlight.error}",
+        backend="ninguno",
+    )
+
+
 def brightness_apply(percent_text: str) -> int:
     try:
         percent = int(percent_text)
@@ -1310,6 +1369,44 @@ def brightness_apply(percent_text: str) -> int:
     if not state.available or state.max_value is None:
         sys.stderr.write(f"brightness: {state.error or 'no disponible'}\n")
         return 1
+
+    if state.backend == "brightnessctl":
+        tool = shutil.which("brightnessctl")
+        if tool is None:
+            sys.stderr.write("brightness: brightnessctl no está instalado\n")
+            return 1
+        # brightnessctl evita apagar del todo la luz de fondo con su mínimo 1.
+        raw = max(1, round(percent * state.max_value / 100))
+        applied = run(
+            [
+                tool,
+                "-q",
+                "-c",
+                "backlight",
+                "-d",
+                state.display,
+                "set",
+                str(raw),
+            ],
+        )
+        if applied.returncode != 0:
+            sys.stderr.write(
+                "brightness: la pantalla interna rechazó el cambio\n",
+            )
+            return 1
+        after = _backlight_brightness_state(tool)
+        if not after.available or after.value is None:
+            error = after.error or "no se pudo verificar"
+            sys.stderr.write(f"brightness: {error}\n")
+            return 1
+        if after.value != raw:
+            sys.stderr.write(
+                "brightness: la pantalla interna ignoró el cambio "
+                f"(leído {after.value}, esperado {raw})\n",
+            )
+            return 1
+        print(after.to_json())
+        return 0
 
     tool = shutil.which("ddcutil")
     if tool is None:
