@@ -23,7 +23,7 @@ def run_scenarios() -> None:
     """Ejecuta los escenarios; fallan si alguno no cuadra."""
     node = shutil.which("node")
     if node is None:
-        pytest.skip("node no disponible")
+        pytest.skip("node no disponible", allow_module_level=True)
     runner = node or "node"
     result = subprocess.run(  # noqa: S603
         [runner, str(HARNESS)],

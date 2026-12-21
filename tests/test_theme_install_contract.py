@@ -458,7 +458,7 @@ def test_ghost_keeps_a_white_base_but_the_capsule_stands_out() -> None:
 
 
 def test_mamba_negra_is_oled_with_perla_accent_intensity() -> None:
-    """Mamba Negra: superficies de OLED y acentos saturados de Perla."""
+    """Mamba Negra: negro puro sobre superficies OLED y acentos de Perla."""
     oled = cast(
         "dict[str, str]",
         json.loads((THEME_DIR / "quickshell-oled.json").read_text(encoding="utf-8")),
@@ -486,7 +486,14 @@ def test_mamba_negra_is_oled_with_perla_accent_intensity() -> None:
         "outline",
         "outlineVariant",
     )
-    assert all(mamba[key] == oled[key] for key in surfaces)
+    assert all(
+        mamba[key] == oled[key]
+        for key in surfaces
+        if key not in ("surfaceContainerLow", "surfaceContainer")
+    )
+    # Mamba Negra pinta de negro puro también los dos contenedores bajos.
+    assert mamba["surfaceContainerLow"] == "#000000"
+    assert mamba["surfaceContainer"] == "#000000"
     accent_keys = (
         "primary",
         "fgPrimary",

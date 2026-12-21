@@ -27,7 +27,7 @@ def run_cases() -> dict[str, SelectorCase]:
     """Ejecuta los escenarios del selector y devuelve sus resultados por id."""
     node = shutil.which("node")
     if node is None:
-        pytest.skip("node no disponible")
+        pytest.skip("node no disponible", allow_module_level=True)
     runner = node or "node"
     result = subprocess.run(  # noqa: S603
         [runner, str(HARNESS)],
