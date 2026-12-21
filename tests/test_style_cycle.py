@@ -7,12 +7,13 @@ comprueba también el cableado del panel de Configs rápidas.
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+
+from node_runtime import require_node
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 HARNESS = REPOSITORY_ROOT / "tests" / "support" / "style_cycle_harness.js"
@@ -30,12 +31,9 @@ class StyleCase:
 
 def run_cases() -> dict[str, StyleCase]:
     """Ejecuta los escenarios del ciclo y devuelve sus resultados."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("node no disponible", allow_module_level=True)
-    runner = node or "node"
+    node = require_node()
     result = subprocess.run(  # noqa: S603
-        [runner, str(HARNESS)],
+        [node, str(HARNESS)],
         capture_output=True,
         text=True,
         timeout=60,

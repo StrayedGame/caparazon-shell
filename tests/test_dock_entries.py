@@ -9,12 +9,13 @@ comprueba ese emparejamiento sin levantar la shell: el código vive en
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 from pathlib import Path
 from typing import TypedDict, cast
 
 import pytest
+
+from node_runtime import require_node
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 HARNESS = REPOSITORY_ROOT / "tests" / "support" / "dock_entries_harness.js"
@@ -31,12 +32,9 @@ class MatchCase(TypedDict):
 
 def run_cases() -> dict[str, MatchCase]:
     """Ejecuta los escenarios del emparejamiento y devuelve sus resultados."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("node no disponible", allow_module_level=True)
-    runner = node or "node"
+    node = require_node()
     result = subprocess.run(  # noqa: S603
-        [runner, str(HARNESS)],
+        [node, str(HARNESS)],
         capture_output=True,
         text=True,
         timeout=60,

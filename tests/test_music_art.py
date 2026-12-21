@@ -8,12 +8,13 @@ con node y se comprueba además el cableado del panel y del dock.
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+
+from node_runtime import require_node
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 HARNESS = REPOSITORY_ROOT / "tests" / "support" / "art_urls_harness.js"
@@ -32,12 +33,9 @@ class ArtCase:
 
 def run_cases() -> dict[str, ArtCase]:
     """Ejecuta los escenarios de carátula y devuelve sus resultados."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("node no disponible", allow_module_level=True)
-    runner = node or "node"
+    node = require_node()
     result = subprocess.run(  # noqa: S603
-        [runner, str(HARNESS)],
+        [node, str(HARNESS)],
         capture_output=True,
         text=True,
         timeout=60,
@@ -90,9 +88,10 @@ def test_the_music_panel_advances_when_an_image_fails() -> None:
 
     assert "root.artIndex += 1" in panel
     assert "onFailed: url => root.artFailed(url)" in panel
-    assert "Image.Error" in (MUSIC_PANEL.parents[1] / "music" / "CrossfadeImage.qml").read_text(
+    crossfade = (MUSIC_PANEL.parents[1] / "music" / "CrossfadeImage.qml").read_text(
         encoding="utf-8"
     )
+    assert "Image.Error" in crossfade
 
 
 def test_the_music_panel_does_not_rely_only_on_track_art_url() -> None:

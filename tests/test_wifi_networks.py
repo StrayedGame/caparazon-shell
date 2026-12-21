@@ -7,12 +7,13 @@ comprueba también el menú que las muestra.
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+
+from node_runtime import require_node
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 HARNESS = REPOSITORY_ROOT / "tests" / "support" / "wifi_networks_harness.js"
@@ -31,12 +32,9 @@ class NetworkCase:
 
 def run_cases() -> dict[str, NetworkCase]:
     """Ejecuta los escenarios de las redes y devuelve sus resultados."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("node no disponible", allow_module_level=True)
-    runner = node or "node"
+    node = require_node()
     result = subprocess.run(  # noqa: S603
-        [runner, str(HARNESS)],
+        [node, str(HARNESS)],
         capture_output=True,
         text=True,
         timeout=60,

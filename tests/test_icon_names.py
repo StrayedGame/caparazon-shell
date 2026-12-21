@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 from pathlib import Path
 from typing import TypedDict, cast
 
-import pytest
+from node_runtime import require_node
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 HARNESS = REPOSITORY_ROOT / "tests" / "support" / "icon_names_harness.js"
@@ -25,12 +24,9 @@ class IconCase(TypedDict):
 
 def run_cases() -> dict[str, IconCase]:
     """Ejecuta los escenarios de nombres y devuelve sus resultados por id."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("node no disponible", allow_module_level=True)
-    runner = node or "node"
+    node = require_node()
     result = subprocess.run(  # noqa: S603
-        [runner, str(HARNESS)],
+        [node, str(HARNESS)],
         capture_output=True,
         text=True,
         timeout=60,
@@ -76,6 +72,7 @@ def test_empty_names_and_paths_propose_nothing() -> None:
     assert_case(cases, "empty_name_has_no_candidates")
     assert_case(cases, "absolute_path_has_no_candidates")
 
+
 def test_absolute_paths_and_file_urls_are_told_apart() -> None:
     cases = run_cases()
     assert_case(cases, "absolute_path_is_a_path")
@@ -86,6 +83,7 @@ def test_theme_names_and_blanks_are_told_apart() -> None:
     cases = run_cases()
     assert_case(cases, "theme_name_is_a_name")
     assert_case(cases, "blank_name_is_empty")
+
 
 def test_icon_file_names_lose_only_icon_extensions() -> None:
     cases = run_cases()

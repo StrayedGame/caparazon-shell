@@ -9,12 +9,13 @@ ejecutar con node y comprobar sin levantar la shell.
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 from pathlib import Path
 from typing import TypedDict, cast
 
 import pytest
+
+from node_runtime import require_node
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 HARNESS = REPOSITORY_ROOT / "tests" / "support" / "dock_smart_hide_harness.js"
@@ -31,12 +32,9 @@ class StateCase(TypedDict):
 
 def run_cases() -> dict[str, StateCase]:
     """Ejecuta los escenarios del dock y devuelve sus resultados."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("node no disponible", allow_module_level=True)
-    runner = node or "node"
+    node = require_node()
     result = subprocess.run(  # noqa: S603
-        [runner, str(HARNESS)],
+        [node, str(HARNESS)],
         capture_output=True,
         text=True,
         timeout=60,
@@ -59,6 +57,7 @@ def test_the_dock_follows_its_smart_hide_states(case_id: str) -> None:
         f"{case_id}: se esperaba {case['expected']!r} y se obtuvo {case['value']!r}"
         f" ({case['detail']})"
     )
+
 
 def test_the_dock_keeps_a_hot_edge_at_the_bottom() -> None:
     """Apartado, el dock deja una franja con la que se puede volver a llamar."""
