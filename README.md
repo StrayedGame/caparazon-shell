@@ -226,6 +226,58 @@ se detiene indicando el comando exacto (`apt` o `pacman`, según la
 distribución) para instalarla. También avisa de las dependencias opcionales que
 faltan, como `cava` o el Flatpak del grabador.
 
+### Si falta alguna dependencia
+
+`./install.sh` comprueba lo necesario antes de instalar. Si falta algo, se
+detiene y muestra el comando exacto (`apt` o `pacman`) para instalarlo: ejecuta
+ese comando y vuelve a lanzar `./install.sh`.
+
+Para saber de antemano qué falta en el `PATH`:
+
+```bash
+for cmd in git quickshell python3 matugen inotifywait flock; do
+    command -v "$cmd" >/dev/null 2>&1 || echo "falta: $cmd"
+done
+python3 -c "import dateutil" 2>/dev/null \
+    || echo "falta: dateutil (python3-dateutil / python-dateutil)"
+```
+
+En Plasma, comprueba también las herramientas de KDE:
+
+```bash
+for cmd in kreadconfig6 qdbus6 dbus-monitor gdbus kscreen-doctor wl-paste; do
+    command -v "$cmd" >/dev/null 2>&1 || echo "falta: $cmd"
+done
+```
+
+Si no tienes `git` o `quickshell`:
+
+```bash
+sudo apt install git quickshell              # Debian/PikaOS
+sudo pacman -S --needed git quickshell       # Arch/Garuda
+```
+
+En Arch/Garuda instala siempre con el sistema actualizado (`sudo pacman -Syu
+--needed ...`). Si Quickshell avisa de que se compiló contra otra versión de
+Qt («built against Qt X but the system has updated to Qt Y»), reinstálalo:
+
+```bash
+sudo pacman -Syu quickshell
+```
+
+Las dependencias opcionales (`cava`, `flatpak`, `xdg-utils`, `procps`,
+`python-gi` / `python-gobject`) no impiden arrancar la shell: solo se pierden
+esas funciones. Instálalas cuando quieras; los paquetes están en la tabla de
+[Opcionales](#opcionales). El grabador de pantalla necesita además el Flatpak:
+
+```bash
+flatpak install --user flathub com.dec05eba.gpu_screen_recorder
+```
+
+Para el fondo animado de niri, `waywallen-layer-shell` no está en los
+repositorios: descarga el release y colócalo en `~/.local/bin`, como se
+explica en **En niri** más arriba.
+
 ## Actualizar
 
 La shell se actualiza sola. Cada hora (y veinte segundos después de arrancar)
