@@ -80,6 +80,22 @@ if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
     fi
 fi
 
+# KWin crea el cookie de Xwayland en $XDG_RUNTIME_DIR/xauth_XXXXXX (no en
+# ~/.Xauthority). La shell puede arrancar antes que KWin y heredar un entorno
+# sin XAUTHORITY, así que se busca el fichero del compositor para que las apps
+# X11 lanzadas desde el dock/menú puedan autenticarse.
+if [ -n "${WAYLAND_DISPLAY:-}" ] && { [ -z "${XAUTHORITY:-}" ] || [ ! -r "${XAUTHORITY:-}" ]; }; then
+    runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+    auth="$(ls -t "$runtime"/xauth_* 2>/dev/null | head -n 1)"
+    if [ -z "$auth" ] && [ -r "$HOME/.Xauthority" ]; then
+        auth="$HOME/.Xauthority"
+    fi
+    if [ -n "$auth" ] && [ -r "$auth" ]; then
+        XAUTHORITY="$auth"
+        export XAUTHORITY
+    fi
+fi
+
 # El compositor no siempre exporta su entorno al gestor de sesión: niri, por
 # ejemplo, sólo lo deja en la sesión del terminal. Sin XDG_SESSION_TYPE las
 # apps que lanza el menú heredan un entorno sin sesión y Electron cae a la
@@ -95,16 +111,21 @@ if [ -z "${XDG_SESSION_TYPE:-}" ]; then
     export XDG_SESSION_TYPE
 fi
 
-if [ -z "${XDG_CURRENT_DESKTOP:-}" ]; then
-    if [ -n "${NIRI_SOCKET:-}" ]; then
-        XDG_CURRENT_DESKTOP="niri"
-    elif [ "${XDG_SESSION_TYPE:-}" = "wayland" ]; then
-        XDG_CURRENT_DESKTOP="wayland"
-    else
-        XDG_CURRENT_DESKTOP="KDE"
-    fi
-    export XDG_CURRENT_DESKTOP
-fi
+# El compositor no siempre exporta su entorno al gestor de sesión: en Plasma
+# el servicio puede arrancar antes de que startplasma-wayland importe
+# XDG_CURRENT_DESKTOP=KDE, y niri sólo lo deja en la sesión del terminal.
+# "wayland" no es un nombre de escritorio: si no hay NIRI_SOCKET, la sesión
+# Wayland es Plasma/KWin y las apps deben recibir KDE.
+case "${XDG_CURRENT_DESKTOP:-}" in
+    ""|wayland)
+        if [ -n "${NIRI_SOCKET:-}" ]; then
+            XDG_CURRENT_DESKTOP="niri"
+        else
+            XDG_CURRENT_DESKTOP="KDE"
+        fi
+        export XDG_CURRENT_DESKTOP
+        ;;
+esac
 
 cli="$(command -v caparazon-wm 2>/dev/null || true)"
 if [ -z "$cli" ] && [ -x "$HOME/.local/bin/caparazon-wm" ]; then

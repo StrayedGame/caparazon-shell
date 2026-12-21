@@ -82,6 +82,45 @@ def test_the_launcher_exports_the_current_desktop(tmp_path: Path) -> None:
     assert launch(tmp_path, runtime, environment) == "niri"
 
 
+def test_the_launcher_exports_kde_on_wayland_without_niri(tmp_path: Path) -> None:
+    """En Plasma no hay NIRI_SOCKET y el escritorio debe ser KDE, no wayland."""
+    runtime = tmp_path / "runtime"
+    runtime.mkdir()
+    bind_socket(runtime / "wayland-1")
+
+    bin_dir = stub_quickshell(
+        tmp_path, '#!/bin/sh\nprintf "%s\\n" "${XDG_CURRENT_DESKTOP:-}"\n'
+    )
+    environment = {
+        "PATH": f"{bin_dir}:/usr/bin:/bin",
+        "HOME": str(tmp_path),
+        "XDG_RUNTIME_DIR": str(runtime),
+        "WAYLAND_DISPLAY": "wayland-1",
+    }
+
+    assert launch(tmp_path, runtime, environment) == "KDE"
+
+
+def test_the_launcher_normalizes_a_wayland_desktop_name(tmp_path: Path) -> None:
+    """Un XDG_CURRENT_DESKTOP=wayland heredado tampoco debe propagarse."""
+    runtime = tmp_path / "runtime"
+    runtime.mkdir()
+    bind_socket(runtime / "wayland-1")
+
+    bin_dir = stub_quickshell(
+        tmp_path, '#!/bin/sh\nprintf "%s\\n" "${XDG_CURRENT_DESKTOP:-}"\n'
+    )
+    environment = {
+        "PATH": f"{bin_dir}:/usr/bin:/bin",
+        "HOME": str(tmp_path),
+        "XDG_RUNTIME_DIR": str(runtime),
+        "WAYLAND_DISPLAY": "wayland-1",
+        "XDG_CURRENT_DESKTOP": "wayland",
+    }
+
+    assert launch(tmp_path, runtime, environment) == "KDE"
+
+
 def test_the_launcher_keeps_the_session_type_from_the_environment(
     tmp_path: Path,
 ) -> None:
@@ -148,3 +187,26 @@ def test_the_launcher_exports_display_for_wayland_with_xwayland(tmp_path: Path) 
     }
 
     assert launch(tmp_path, runtime, environment) == ":0"
+
+
+def test_the_launcher_finds_the_kwin_xwayland_cookie(tmp_path: Path) -> None:
+    """KWin guarda el cookie en XDG_RUNTIME_DIR/xauth_*; la shell lo necesita."""
+    runtime = tmp_path / "runtime"
+    runtime.mkdir()
+    bind_socket(runtime / "wayland-1")
+    cookie = runtime / "xauth_abc123"
+    cookie.write_text("", encoding="utf-8")
+    cookie.chmod(0o600)
+
+    bin_dir = stub_quickshell(
+        tmp_path, '#!/bin/sh\nprintf "%s\\n" "${XAUTHORITY:-}"\n'
+    )
+    environment = {
+        "PATH": f"{bin_dir}:/usr/bin:/bin",
+        "HOME": str(tmp_path),
+        "XDG_RUNTIME_DIR": str(runtime),
+        "WAYLAND_DISPLAY": "wayland-1",
+        "DISPLAY": ":0",
+    }
+
+    assert launch(tmp_path, runtime, environment) == str(cookie)

@@ -13,4 +13,6 @@ RestartSec=2
 TimeoutStopSec=10
 
 [Install]
-WantedBy=default.target
+# default.target la arranca en el primer login; graphical-session.target la
+# vuelve a arrancar al cerrar y abrir sesión sin reiniciar (PartOf la para).
+WantedBy=default.target graphical-session.target

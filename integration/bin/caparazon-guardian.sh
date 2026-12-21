@@ -19,8 +19,17 @@ RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 
 # La ruta de la shell la dice la unit que la arranca.
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-HELPER="$SELF/caparazon-shell-path.sh"
-if [ ! -x "$HELPER" ]; then
+HELPER=""
+# install.sh lo instala como `caparazon-shell-path` (sin .sh); en el repo el
+# fichero conserva el sufijo. Sin esta busqueda el guardián arrancaba desde
+# ~/.local/bin y se rendía sin encontrar la shell.
+for candidate in "$SELF/caparazon-shell-path" "$SELF/caparazon-shell-path.sh"; do
+    if [ -x "$candidate" ]; then
+        HELPER="$candidate"
+        break
+    fi
+done
+if [ -z "$HELPER" ]; then
     HELPER="$(command -v caparazon-shell-path 2>/dev/null || true)"
 fi
 

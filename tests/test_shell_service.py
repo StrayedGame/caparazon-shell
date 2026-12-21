@@ -25,7 +25,9 @@ def test_the_unit_template_is_a_user_service() -> None:
     assert "Type=exec" in contents
     assert "ExecStart=@SHELL_LAUNCHER@" in contents
     assert "Restart=on-failure" in contents
-    assert "WantedBy=default.target" in contents
+    # PartOf=graphical-session.target la detiene al cerrar sesión; WantedBy
+    # graphical-session.target la vuelve a arrancar al entrar otra vez.
+    assert "WantedBy=default.target graphical-session.target" in contents
 
 
 def test_the_unit_carries_the_qt_platform_theme() -> None:

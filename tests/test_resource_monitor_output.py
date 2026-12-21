@@ -34,3 +34,22 @@ def test_the_sampler_emits_seven_fields() -> None:
     assert len(fields) == 7
     assert fields[5] in {"performance", "balanced", "power-saver"}
     assert fields[6].isdigit()
+    assert all(field.isdigit() and 0 <= int(field) <= 100 for field in fields[:5])
+
+
+def test_the_sampler_reads_gpu_usage_from_amd_intel_and_nvidia() -> None:
+    """La GPU se mide en amdgpu, i915 (RC6) y NVIDIA sin despertar el dGPU."""
+    contents = SCRIPT.read_text(encoding="utf-8")
+
+    assert "gpu_busy_percent" in contents
+    assert "rc6_residency_ms" in contents
+    assert "nvidia-smi" in contents
+    assert '!= "suspended"' in contents
+
+
+def test_the_network_percentage_does_not_vanish_on_fast_links() -> None:
+    """Un enlace de 1 Gbps o WiFi usa 100 Mbps como tope del porcentaje."""
+    contents = SCRIPT.read_text(encoding="utf-8")
+
+    assert "speed=100" in contents
+    assert "speed > 100" in contents

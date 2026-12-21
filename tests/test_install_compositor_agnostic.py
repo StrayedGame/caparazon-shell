@@ -22,6 +22,7 @@ INSTALLER = REPOSITORY_ROOT / "install.sh"
 AUTOSTART_TEMPLATE = (
     REPOSITORY_ROOT / "integration" / "autostart" / "caparazon.desktop.in"
 )
+AUTOSTART_DIR = REPOSITORY_ROOT / "integration" / "autostart"
 NIRI_CONFIG = REPOSITORY_ROOT / "integration" / "niri" / "config.kdl"
 
 
@@ -62,6 +63,16 @@ def run_installer(
 def test_the_autostart_entry_is_not_restricted_to_kde() -> None:
     contents = AUTOSTART_TEMPLATE.read_text(encoding="utf-8")
     assert "OnlyShowIn=KDE" not in contents
+
+
+def test_the_autostart_helpers_are_not_hidden() -> None:
+    """Hidden=true desactiva el autostart; estos .desktop sólo viven ahí."""
+    for name in (
+        "caparazon-guardian.desktop.in",
+        "ezku-desktops-bridge.desktop.in",
+    ):
+        contents = (AUTOSTART_DIR / name).read_text(encoding="utf-8")
+        assert "Hidden=true" not in contents
 
 
 def test_the_installer_asks_before_copying_the_niri_dotfile(tmp_path: Path) -> None:
@@ -177,7 +188,16 @@ def test_the_installer_warns_when_niri_has_no_waywallen_layer_shell(
 
 
 def _package_installed(name: str) -> bool:
-    """Si el paquete está instalado, según dpkg."""
+    """Si el paquete está instalado, según el gestor de paquetes disponible."""
+    if shutil.which("pacman") is not None:
+        result = subprocess.run(  # noqa: S603
+            ["pacman", "-Q", name],  # noqa: S607
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        return result.returncode == 0
     result = subprocess.run(  # noqa: S603
         ["dpkg-query", "-W", "-f=${db:Status-Abbrev}", name],  # noqa: S607
         capture_output=True,
@@ -369,10 +389,15 @@ def test_the_installer_mentions_papirus_only_when_it_is_missing(
     result = run_installer(environ, answers="y\n")
 
     assert result.returncode == 0, result.stderr
+    expected = (
+        "sudo pacman -S --needed papirus-icon-theme"
+        if shutil.which("pacman") is not None
+        else "sudo apt install papirus-icon-theme"
+    )
     if _package_installed("papirus-icon-theme"):
-        assert "sudo apt install papirus-icon-theme" not in result.stdout
+        assert expected not in result.stdout
     else:
-        assert "sudo apt install papirus-icon-theme" in result.stdout
+        assert expected in result.stdout
 
 
 def test_installer_copies_app_theme_assets_on_niri(tmp_path: Path) -> None:

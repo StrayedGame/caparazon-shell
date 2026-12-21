@@ -83,7 +83,14 @@ sudo apt install niri quickshell power-profiles-daemon papirus-icon-theme \
   wl-clipboard playerctl xdg-desktop-portal-gnome gnome-keyring python3 python3-dateutil
 ```
 
-`waywallen-layer-shell` no está en apt: descarga el release de
+En Arch/Garuda los paquetes equivalentes están en `extra`:
+
+```bash
+sudo pacman -S --needed niri quickshell power-profiles-daemon papirus-icon-theme \
+  wl-clipboard playerctl xdg-desktop-portal-gnome gnome-keyring python python-dateutil
+```
+
+`waywallen-layer-shell` no está en apt ni en pacman: descarga el release de
 [waywallen-display](https://github.com/waywallen/waywallen-display/releases)
 para tu arquitectura y deja el binario en `~/.local/bin`:
 
@@ -140,16 +147,37 @@ sudo apt install quickshell qdbus-qt6 dbus-bin libglib2.0-bin \
   matugen inotify-tools util-linux libkf6config-bin git
 ```
 
-En PikaOS 4 todos esos paquetes vienen del repositorio, `niri` 26.04 incluido.
+En Arch/Garuda (Garuda es Arch + KDE Plasma):
+
+```bash
+sudo pacman -S --needed quickshell qt6-tools dbus glib2 libkscreen \
+  wl-clipboard python python-dateutil matugen inotify-tools util-linux \
+  kconfig git
+```
+
+`qt6-tools` aporta `qdbus6`, `dbus` aporta `dbus-monitor`, `glib2` aporta
+`gdbus`, `libkscreen` aporta `kscreen-doctor` y `kconfig` aporta `kreadconfig6`.
+En PikaOS 4 todos los paquetes de la lista anterior vienen del repositorio,
+`niri` 26.04 incluido. Si una actualización de Qt deja el aviso de Quickshell
+«built against Qt X but the system has updated to Qt Y», hay que reconstruir o
+reinstalar el paquete `quickshell` para que coincida con la versión de Qt.
 
 ### Opcionales
 
 | Paquete | Para qué |
 | --- | --- |
+| `cava` | Espectro de música del modo compacto |
+| `flatpak` + `com.dec05eba.gpu_screen_recorder` | Grabación de pantalla desde Configs rápidas |
 | `xdg-utils` | `xdg-open`: abrir los ajustes del calendario |
-| `procps` | `pkill`: limpiar el proceso del feed de espectro |
+| `procps` / `procps-ng` | `pkill`: limpiar el proceso del feed de espectro |
 | `flatpak` | Abrir Zen Browser desde la barra |
-| `python3-gi` | PyGObject: el puente de escritorios en Python |
+| `python3-gi` / `python-gobject` | PyGObject: el puente de escritorios en Python |
+
+El grabador es una app Flatpak y se instala aparte del paquete `flatpak`:
+
+```bash
+flatpak install --user flathub com.dec05eba.gpu_screen_recorder
+```
 
 ## Instalar
 
@@ -194,7 +222,9 @@ Además instala el motor de tema [`ezku100/accent-theme`](https://github.com/ezk
 (clon o `git pull` en `~/.local/share/accent-theme/source`), registra la
 plantilla de la shell y comprueba que la paleta generada contiene todos los
 tokens que la shell necesita. Si falta cualquier dependencia, el instalador
-se detiene indicando el comando `apt` exacto para instalarla.
+se detiene indicando el comando exacto (`apt` o `pacman`, según la
+distribución) para instalarla. También avisa de las dependencias opcionales que
+faltan, como `cava` o el Flatpak del grabador.
 
 ## Actualizar
 
@@ -478,7 +508,8 @@ en todo el hardware.
 En niri hace falta `power-profiles-daemon`, que no viene instalado:
 
 ```bash
-sudo apt install power-profiles-daemon
+sudo apt install power-profiles-daemon      # PikaOS/Debian
+sudo pacman -S power-profiles-daemon        # Arch/Garuda
 ```
 
 **Instálalo sólo si vas a usar niri.** En Plasma el perfil lo lleva el
@@ -517,6 +548,12 @@ mantiene al cerrar el submenú o cambiar de categoría.
 El espectro lo dibuja `modules/music/Spectrum.qml` a partir de
 `~/.cache/caparazon/waves.json`, que publica `modules/music/spectrumfeed.py`
 leyendo `cava`. El sampler sólo vive mientras el modo compacto está activo.
+`cava` no viene instalado por defecto:
+
+```bash
+sudo apt install cava     # PikaOS/Debian
+sudo pacman -S cava       # Arch/Garuda
+```
 
 ## Calendario
 
@@ -591,7 +628,8 @@ y título.
 `EXDATE`):
 
 ```bash
-sudo apt install python3-dateutil
+sudo apt install python3-dateutil      # PikaOS/Debian
+sudo pacman -S python-dateutil         # Arch/Garuda
 ```
 
 `install.sh` la comprueba al instalar y avisa si falta.

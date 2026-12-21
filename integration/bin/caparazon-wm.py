@@ -1903,8 +1903,20 @@ def record_options() -> dict[str, str]:
     return options
 
 
+def _record_available() -> bool:
+    """Si hay Flatpak y la app del grabador está instalada de verdad."""
+    flatpak = shutil.which("flatpak")
+    if flatpak is None:
+        return False
+    try:
+        result = run([flatpak, "info", RECORD_APP], timeout=5.0)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0
+
+
 def _record_settings_payload() -> dict[str, Any]:
-    payload: dict[str, Any] = {"available": shutil.which("flatpak") is not None}
+    payload: dict[str, Any] = {"available": _record_available()}
     payload.update(record_options())
     return payload
 
@@ -2032,6 +2044,12 @@ def record_start() -> int:
 
     if shutil.which("flatpak") is None:
         sys.stderr.write("record: flatpak no está instalado\n")
+        return 1
+    if not _record_available():
+        sys.stderr.write(
+            f"record: {RECORD_APP} no está instalado; instálalo con "
+            f"flatpak install --user flathub {RECORD_APP}\n"
+        )
         return 1
 
     videos = _xdg_user_dir("VIDEOS", Path.home() / "Videos")
@@ -2545,11 +2563,25 @@ def write_icon_theme(name: str) -> Path:
     return target
 
 
+def _fallback_icon_theme(themes: list[str]) -> str:
+    """Tema razonable cuando no hay config o el configurado no está instalado."""
+    if not themes or DEFAULT_ICON_THEME in themes:
+        return DEFAULT_ICON_THEME
+    for candidate in ("Tela-circle-dark", "Adwaita", "breeze"):
+        if candidate in themes:
+            return candidate
+    return themes[0]
+
+
 def icon_theme_state() -> IconThemeState:
     """Estado del tema de iconos para el JSON del subcomando."""
     configured = read_icon_theme_file(niri_config_path())
     themes = installed_icon_themes()
-    current = configured or DEFAULT_ICON_THEME
+    # Un config residual (p. ej. de niri) no debe presentar como activo un
+    # tema que no está instalado: la búsqueda quedaría vacía y sin previews.
+    if configured and configured not in themes:
+        configured = ""
+    current = configured or _fallback_icon_theme(themes)
     return IconThemeState(
         current=current,
         themes=tuple(themes),

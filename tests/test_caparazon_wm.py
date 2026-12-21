@@ -178,6 +178,9 @@ exit 0
 """
 
 FAKE_FLATPAK = """#!/bin/sh
+if [ "$1" = "info" ]; then
+    exit 0
+fi
 printf '%s\\n' "$*" >> "$FAKE_FLATPAK_LOG"
 trap 'exit 0' INT TERM
 while :; do sleep 1; done
@@ -194,6 +197,8 @@ import time
 
 log_path = os.environ["FAKE_FLATPAK_LOG"]
 args = sys.argv[1:]
+if args and args[0] == "info":
+    sys.exit(0)
 with open(log_path, "a", encoding="utf-8") as fh:
     fh.write(" ".join(args) + "\\n")
 
@@ -1121,6 +1126,7 @@ def test_icon_theme_reports_the_default_without_a_config(tmp_path: Path) -> None
 
 
 def test_icon_theme_reads_the_theme_set_in_the_niri_config(tmp_path: Path) -> None:
+    _write_icon_theme(tmp_path / "share" / "icons", "Adwaita")
     environ = _icon_theme_env(tmp_path)
     config = tmp_path / "home" / ".config" / "niri" / "config.kdl"
     config.parent.mkdir(parents=True, exist_ok=True)
@@ -1135,6 +1141,28 @@ def test_icon_theme_reads_the_theme_set_in_the_niri_config(tmp_path: Path) -> No
     payload = json.loads(result.stdout)
     assert payload["current"] == "Adwaita"
     assert payload["configured"] is True
+
+
+def test_icon_theme_ignores_a_configured_theme_that_is_not_installed(
+    tmp_path: Path,
+) -> None:
+    """Un config residual de niri no debe activar un tema inexistente."""
+    _write_icon_theme(tmp_path / "share" / "icons", "Adwaita")
+    environ = _icon_theme_env(tmp_path)
+    config = tmp_path / "home" / ".config" / "niri" / "config.kdl"
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text(
+        'environment {\n    CAPARAZON_ICON_THEME "Tela-circle-dark"\n}\n',
+        encoding="utf-8",
+    )
+
+    result = _run_cli(["icon-theme"], env_extra=environ)
+
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["configured"] is False
+    assert payload["current"] == "Adwaita"
+    assert "Tela-circle-dark" not in payload["search"]
 
 
 def test_icon_theme_set_writes_the_niri_config(tmp_path: Path) -> None:
@@ -1170,6 +1198,7 @@ def test_icon_theme_set_keeps_the_rest_of_the_niri_config(tmp_path: Path) -> Non
 
 
 def test_icon_theme_reads_the_theme_from_an_included_config(tmp_path: Path) -> None:
+    _write_icon_theme(tmp_path / "share" / "icons", "Tela-dark")
     environ = _icon_theme_env(tmp_path)
     config_dir = tmp_path / "home" / ".config" / "niri"
     config_dir.mkdir(parents=True, exist_ok=True)
@@ -1248,6 +1277,8 @@ def test_icon_theme_set_keeps_qs_icon_theme_in_sync(tmp_path: Path) -> None:
 
 
 def test_icon_theme_last_value_in_load_order_wins(tmp_path: Path) -> None:
+    _write_icon_theme(tmp_path / "share" / "icons", "Papirus-Dark")
+    _write_icon_theme(tmp_path / "share" / "icons", "Tela-dark")
     environ = _icon_theme_env(tmp_path)
     config_dir = tmp_path / "home" / ".config" / "niri"
     config_dir.mkdir(parents=True, exist_ok=True)
@@ -1910,6 +1941,49 @@ def test_record_start_keeps_the_options_of_the_running_recording(tmp_path: Path)
     assert "-k av1" not in args
 
     _run_cli(["record", "stop"], env_extra=environ)
+
+
+def test_record_settings_reports_available_only_with_the_flatpak_app(
+    tmp_path: Path,
+) -> None:
+    environ = {"HOME": str(tmp_path)}
+    installed = (
+        "#!/bin/sh\n"
+        '[ "$1" = "info" ] && [ "$2" = "com.dec05eba.gpu_screen_recorder" ] '
+        "&& exit 0\n"
+        "exit 1\n"
+    )
+
+    result = _run_cli(
+        ["record", "settings"],
+        env_extra=environ,
+        fake_bin={"flatpak": installed},
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["available"] is True
+
+    missing = "#!/bin/sh\nexit 1\n"
+    result = _run_cli(
+        ["record", "settings"],
+        env_extra=environ,
+        fake_bin={"flatpak": missing},
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["available"] is False
+
+
+def test_record_start_requires_the_recorder_flatpak(tmp_path: Path) -> None:
+    environ = {"HOME": str(tmp_path)}
+    missing = "#!/bin/sh\nexit 1\n"
+
+    result = _run_cli(
+        ["record", "start"],
+        env_extra=environ,
+        fake_bin={"flatpak": missing},
+    )
+
+    assert result.returncode == 1
+    assert "com.dec05eba.gpu_screen_recorder" in result.stderr
 
 
 def test_record_settings_returns_the_defaults(tmp_path: Path) -> None:

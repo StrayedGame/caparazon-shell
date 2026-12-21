@@ -40,10 +40,20 @@ def test_the_guardian_is_executable() -> None:
     assert GUARDIAN.stat().st_mode & 0o111
 
 
+def test_the_guardian_finds_the_installed_helper() -> None:
+    """install.sh lo instala sin .sh; el repo lo conserva con sufijo."""
+    contents = GUARDIAN.read_text(encoding="utf-8")
+
+    assert '"$SELF/caparazon-shell-path"' in contents
+    assert '"$SELF/caparazon-shell-path.sh"' in contents
+
+
 def test_the_guardian_desktop_entry_runs_the_script() -> None:
     contents = GUARDIAN_DESKTOP.read_text(encoding="utf-8")
 
     assert "Exec=@HOME@/.local/bin/caparazon-guardian.sh" in contents
+    # Hidden=true desactiva el autostart: el guardián nunca llegaría a correr.
+    assert "Hidden=true" not in contents
 
 
 def test_the_installer_registers_and_removes_the_guardian() -> None:
