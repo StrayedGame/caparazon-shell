@@ -2,9 +2,9 @@
 
 A la izquierda van seis tarjetas con valor y mini gráfica (CPU, RAM, GPU,
 Swap, red y temperatura); la elegida marca qué métrica se ve en el gráfico
-grande de la derecha, junto al modelo de CPU, el porcentaje actual, las
-estadísticas de la ventana y el botón "En la barra" para encender o apagar
-los anillos de la barra. Se abre al pulsar los anillos del monitor.
+grande de la derecha, junto a su modelo o descripción, el porcentaje actual,
+las estadísticas de la ventana y el botón "En la barra" para encender o
+apagar los anillos de la barra. Se abre al pulsar los anillos del monitor.
 """
 
 from __future__ import annotations
@@ -206,7 +206,7 @@ def test_the_panel_lays_out_metric_cards_on_the_left_and_chart_on_the_right() ->
 
 
 def test_the_chart_header_shows_metric_model_and_big_value() -> None:
-    """La cabecera del gráfico lleva la métrica, el modelo y el valor grande."""
+    """La cabecera del gráfico lleva la métrica, su detalle y el valor grande."""
     contents = SYSTEM_PANEL.read_text(encoding="utf-8")
     header = contents[
         contents.index("id: chartHeader"):contents.index("id: chartArea")
@@ -214,9 +214,37 @@ def test_the_chart_header_shows_metric_model_and_big_value() -> None:
 
     assert "height: 72" in header
     assert "text: root.metric.label" in header
-    assert "root.cpuModel" in header
+    assert "text: root.metricDetail" in header
+    assert "root.cpuModel" not in header
     assert "text: root.formatValue(root.currentValue)" in header
     assert 'text: "En la barra"' in header
+
+
+def test_the_chart_header_detail_depends_on_the_selected_metric() -> None:
+    """El detalle cambia con la tarjeta: modelo de CPU/GPU o descripción."""
+    contents = SYSTEM_PANEL.read_text(encoding="utf-8")
+
+    assert "readonly property string metricDetail: {" in contents
+    assert "root.cpuModel" in contents
+    assert "root.resources.gpuModel" in contents
+    for text in (
+        "Procesador",
+        "Gráfica del sistema",
+        "Memoria del sistema",
+        "Memoria de intercambio",
+        "Tráfico de red",
+        "Temperatura del procesador",
+    ):
+        assert f'"{text}"' in contents
+
+
+def test_the_gpu_model_is_read_once_from_lspci() -> None:
+    """El servicio lee los modelos de GPU una sola vez para la cabecera."""
+    service = RESOURCE_SERVICE.read_text(encoding="utf-8")
+
+    assert 'property string gpuModel: ""' in service
+    assert "lspci -mm -nn" in service
+    assert "function cleanGpuModel(raw)" in service
 
 
 def test_the_bar_button_opens_a_floating_meter_menu() -> None:

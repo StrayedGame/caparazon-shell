@@ -12,9 +12,10 @@ import "../icons"
   A la izquierda, seis tarjetas apiladas (CPU, RAM, GPU, Swap, red y
   temperatura) con su valor en vivo y una mini gráfica de las últimas
   muestras; la tarjeta activa va en acento y elige qué métrica se ve a la
-  derecha. A la derecha, la tarjeta grande con el modelo del procesador, el
-  porcentaje actual, el botón "En la barra" (que abre los interruptores de
-  los anillos) y el gráfico. Abajo van actual, máximo, mínimo y media.
+  derecha. A la derecha, la tarjeta grande con el modelo o la descripción de
+  la métrica, el porcentaje actual, el botón "En la barra" (que abre los
+  interruptores de los anillos) y el gráfico. Abajo van actual, máximo,
+  mínimo y media.
 
   Cada muestra es una fila [cpu, ram, gpu, swap, red, temperatura] que el
   ResourceMonitorService guarda con una muestra por segundo.
@@ -108,6 +109,27 @@ Item {
 
     readonly property var metric: root.metrics[root.selectedIndex]
     readonly property bool isThermal: root.selectedIndex === 5
+
+    // Descripción de la cabecera según la métrica activa: modelos reales
+    // para CPU y GPU, y contexto para el resto.
+    readonly property string metricDetail: {
+        switch (root.selectedIndex) {
+        case 0:
+            return root.cpuModel.length > 0
+                ? root.cpuModel : "Procesador";
+        case 1:
+            return "Memoria del sistema";
+        case 2:
+            return root.resources && root.resources.gpuModel
+                ? root.resources.gpuModel : "Gráfica del sistema";
+        case 3:
+            return "Memoria de intercambio";
+        case 4:
+            return "Tráfico de red";
+        default:
+            return "Temperatura del procesador";
+        }
+    }
 
     // Todas las series se separan una sola vez por muestra: así cada mini
     // gráfica y el gráfico grande leen el mismo historial.
@@ -460,8 +482,7 @@ Item {
 
                         Text {
                             width: parent.width
-                            text: root.cpuModel.length > 0
-                                ? root.cpuModel : "Procesador"
+                            text: root.metricDetail
                             color: Theme.textDim
                             font.family: Theme.fontUI
                             font.pixelSize: 10

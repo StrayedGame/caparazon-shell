@@ -17,6 +17,8 @@ Item {
     property string powerProfile: "balanced"
     // Modelo de CPU una sola vez al arrancar, para la cabecera del panel.
     property string cpuModel: ""
+    // Modelos de GPU una sola vez al arrancar, para la cabecera del panel.
+    property string gpuModel: ""
 
     // Historial para los gráficos del panel: una muestra por segundo con los
     // últimos dos minutos.
@@ -42,6 +44,47 @@ Item {
         name = name.replace(/\s+with\s+.*$/i, "");
         name = name.replace(/\s+Processor$/i, "");
         return name;
+    }
+
+    // Quita el ID de PCI que añade lspci -nn al final del nombre.
+    function cleanPciName(raw) {
+        return String(raw || "")
+            .replace(/\s*\[[0-9a-fA-F]{4,8}\]\s*$/, "")
+            .trim();
+    }
+
+    // "Intel Corporation" + "11th Gen... [UHD Graphics]" -> "Intel UHD Graphics";
+    // "NVIDIA Corporation" + "GA107M [GeForce RTX 3050 Ti Mobile]" ->
+    // "NVIDIA GeForce RTX 3050 Ti Mobile". Varias GPU se separan con " · ".
+    function cleanGpuModel(raw) {
+        const lines = String(raw || "").split("\n");
+        const names = [];
+        for (let i = 0; i < lines.length; i++) {
+            const match = lines[i].match(
+                /^\S+\s+"[^"]*"\s+"([^"]*)"\s+"([^"]*)"/);
+            if (!match)
+                continue;
+
+            let vendor = root.cleanPciName(match[1])
+                .replace(/,?\s*(Inc\.?|Corporation|Corp\.?|Ltd\.?|LLC|Co\.?)\b/gi, "")
+                .replace(/\s*\[AMD\/ATI\]/i, "")
+                .trim();
+            let device = root.cleanPciName(match[2]);
+            const bracket = device.match(/\[([^\]]+)\]$/);
+            if (bracket && bracket[1].trim().length > 0)
+                device = bracket[1].trim();
+            if (device.length === 0)
+                continue;
+
+            const lowerVendor = vendor.toLowerCase();
+            const lowerDevice = device.toLowerCase();
+            let name = device;
+            if (vendor.length > 0 && lowerDevice.indexOf(lowerVendor) !== 0)
+                name = vendor + " " + device;
+            if (names.indexOf(name) < 0)
+                names.push(name);
+        }
+        return names.join(" · ");
     }
 
     function pushSample(sample) {
@@ -115,6 +158,22 @@ Item {
         stdout: StdioCollector {
             onStreamFinished: {
                 root.cpuModel = root.cleanCpuModel(String(text || ""));
+            }
+        }
+    }
+
+    // Modelos de GPU leídos una sola vez de lspci. Si no está instalado, el
+    // panel usa una descripción genérica.
+    Process {
+        id: gpuModelProc
+        running: true
+        command: [
+            "bash", "-c",
+            "LC_ALL=C lspci -mm -nn 2>/dev/null | grep -E 'VGA compatible controller|3D controller|Display controller'"
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.gpuModel = root.cleanGpuModel(String(text || ""));
             }
         }
     }
