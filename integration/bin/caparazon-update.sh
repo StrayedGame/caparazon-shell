@@ -1,5 +1,5 @@
 #!/bin/bash
-# Actualiza la shell: pull --ff-only, reinstala y reinicia quickshell.
+# Actualiza la shell: fusiona origin, reinstala y reinicia quickshell.
 # Uso: caparazon-update.sh <repo> <shell> [rama]
 #
 # Se lanza desde una unidad transitoria (systemd-run --user) para que el
@@ -32,8 +32,11 @@ if [ -n "$(git -C "$repo" status --porcelain --untracked-files=no 2>/dev/null)" 
     exit 2
 fi
 
-if ! git -C "$repo" pull --ff-only origin "$branch"; then
-    echo "el pull falló"
+if ! GIT_EDITOR=true git -C "$repo" pull --no-rebase --no-edit origin "$branch"; then
+    # Si la fusión choca con un cambio oficial, se deshace por completo:
+    # los commits y archivos locales quedan tal como estaban antes de actualizar.
+    git -C "$repo" merge --abort >/dev/null 2>&1 || true
+    echo "el pull falló; no se tocó ningún cambio local"
     exit 4
 fi
 

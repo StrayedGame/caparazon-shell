@@ -694,7 +694,7 @@ A mano:
 
 ```bash
 cd caparazon-shell
-git pull --ff-only
+git pull --no-rebase
 ./install.sh
 ```
 

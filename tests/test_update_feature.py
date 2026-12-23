@@ -131,6 +131,97 @@ def test_update_refuses_dirty_repo(tmp_path: Path) -> None:
     assert "cambios locales" in log
 
 
+def stub_systemctl(tmp_path: Path) -> Path:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    script = bin_dir / "systemctl"
+    script.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    script.chmod(0o755)
+    return bin_dir
+
+
+def test_update_merges_remote_without_losing_local_commits(tmp_path: Path) -> None:
+    seed, work = build_clone(tmp_path)
+    (work / "local.txt").write_text("se conserva\n", encoding="utf-8")
+    run_git(work, "add", "local.txt")
+    run_git(work, "commit", "-m", "cambio local")
+    push_new_commit(seed)
+    cache = tmp_path / "cache"
+    bin_dir = stub_systemctl(tmp_path)
+    env = os.environ | {
+        "XDG_CACHE_HOME": str(cache),
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+    }
+
+    result = subprocess.run(
+        ["bash", str(UPDATE_SCRIPT), str(work), "", "main"],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+
+    assert result.returncode == 0
+    assert (work / "dato.txt").read_text(encoding="utf-8") == "dos\n"
+    assert (work / "local.txt").read_text(encoding="utf-8") == "se conserva\n"
+    subjects = subprocess.run(
+        ["git", "-C", str(work), "log", "--format=%s"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()
+    assert "cambio local" in subjects
+    ancestor = subprocess.run(
+        ["git", "-C", str(work), "merge-base", "--is-ancestor", "origin/main", "HEAD"],
+        capture_output=True,
+    )
+    assert ancestor.returncode == 0
+
+
+def test_update_aborts_conflicting_merge_without_touching_local(tmp_path: Path) -> None:
+    seed, work = build_clone(tmp_path)
+    (work / "dato.txt").write_text("local\n", encoding="utf-8")
+    run_git(work, "commit", "-am", "cambio local")
+    original_head = subprocess.run(
+        ["git", "-C", str(work), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    push_new_commit(seed)
+    cache = tmp_path / "cache"
+    bin_dir = stub_systemctl(tmp_path)
+    env = os.environ | {
+        "XDG_CACHE_HOME": str(cache),
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+    }
+
+    result = subprocess.run(
+        ["bash", str(UPDATE_SCRIPT), str(work), "", "main"],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+
+    assert result.returncode == 4
+    assert (work / "dato.txt").read_text(encoding="utf-8") == "local\n"
+    head = subprocess.run(
+        ["git", "-C", str(work), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert head == original_head
+    status = subprocess.run(
+        ["git", "-C", str(work), "status", "--porcelain"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert status == ""
+    log = (cache / "caparazon" / "update.log").read_text(encoding="utf-8")
+    assert "no se tocó ningún cambio local" in log
+
+
 def test_theme_registers_update_status() -> None:
     assert "singleton UpdateStatus 1.0 UpdateStatus.qml" in QMLDIR.read_text(
         encoding="utf-8"
