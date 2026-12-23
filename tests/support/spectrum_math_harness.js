@@ -30,12 +30,15 @@ try {
 }
 
 const {
+    SOURCE_BARS,
     BARS,
     ATTACK,
     RELEASE,
     levelFromByte,
     smooth,
+    downmixLevels,
     nextLevels,
+    resampleLevels,
     mixColor,
     smoothCurve,
     sideHeight,
@@ -71,6 +74,56 @@ const cases = [
         detail: "un byte a 255 es nivel uno",
         run: () => levelFromByte(255),
         expected: 1,
+    },
+    {
+        id: "resample-keeps-levels",
+        detail: "interpolar niveles 0..1 conserva la altura (no los divide por 255)",
+        run: () => resampleLevels([0, 1, 0], 3).map(rounded).join(":"),
+        expected: "0:1:0",
+    },
+    {
+        id: "resample-interpolates",
+        detail: "interpolar entre dos bandas calcula el punto medio",
+        run: () => resampleLevels([0, 1], 3).map(rounded).join(":"),
+        expected: "0:0.5:1",
+    },
+    {
+        id: "resample-clamps",
+        detail: "interpolar recorta niveles fuera de rango",
+        run: () => resampleLevels([-1, 2], 2).map(rounded).join(":"),
+        expected: "0:1",
+    },
+    {
+        id: "resample-single",
+        detail: "una sola banda se repite en todas las barras",
+        run: () => resampleLevels([0.25], 3).map(rounded).join(":"),
+        expected: "0.25:0.25:0.25",
+    },
+    {
+        id: "resample-empty",
+        detail: "sin datos el visualizador recibe barras a cero",
+        run: () => resampleLevels([], 2).map(rounded).join(":"),
+        expected: "0:0",
+    },
+    {
+        id: "source-bars",
+        detail: "el sampler publica 128 bandas y el compacto pinta 32 barras",
+        run: () => `${SOURCE_BARS}:${BARS}`,
+        expected: "128:32",
+    },
+    {
+        id: "downmix-averages-groups",
+        detail: "reducir bandas promedia cada grupo sin interpolar",
+        run: () => downmixLevels([255, 0, 0, 0], 2).map(rounded).join(":"),
+        expected: "0.5:0",
+    },
+    {
+        id: "downmix-keeps-real-bands",
+        detail: "con más bandas que barras cada barra sale de su grupo real",
+        run: () => nextLevels(
+            [255, 0, 0, 0], [0, 0], true, 2, 1
+        ).map(rounded).join("|"),
+        expected: "0.375|0.125",
     },
     {
         id: "curve-ends",

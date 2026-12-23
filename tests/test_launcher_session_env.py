@@ -210,3 +210,22 @@ def test_the_launcher_finds_the_kwin_xwayland_cookie(tmp_path: Path) -> None:
     }
 
     assert launch(tmp_path, runtime, environment) == str(cookie)
+
+
+def test_the_launcher_uses_the_basic_render_loop(tmp_path: Path) -> None:
+    """El bucle básico evita el hilo de render por ventana sin perder OpenGL."""
+    runtime = tmp_path / "runtime"
+    runtime.mkdir()
+    bind_socket(runtime / "wayland-1")
+
+    bin_dir = stub_quickshell(
+        tmp_path, '#!/bin/sh\nprintf "%s\\n" "${QSG_RENDER_LOOP:-}"\n'
+    )
+    environment = {
+        "PATH": f"{bin_dir}:/usr/bin:/bin",
+        "HOME": str(tmp_path),
+        "XDG_RUNTIME_DIR": str(runtime),
+        "WAYLAND_DISPLAY": "wayland-1",
+    }
+
+    assert launch(tmp_path, runtime, environment) == "basic"

@@ -19,8 +19,8 @@ import "../music"
   - las cinco paletas se generan con accent-theme y el acento de KDE;
     Material usa los roles oscuros tal cual, OLED parte de ellos y sube la
     saturación, Perla usa los roles claros, Ghost parte de Perla con
-    superficies blancas puras y Mamba Negra parte de OLED sin el boost de
-    saturación. El panel sólo cambia ThemeStyle; MatugenPalette lee la
+    superficies blancas puras pero con los acentos de OLED, y Mamba Negra
+    parte de OLED sin el boost de saturación. El panel sólo cambia ThemeStyle; MatugenPalette lee la
     paleta elegida y el resto de la interfaz se repinta sola.
 
   - el modo del dock (dinámico o anclado) vive en la clave "dockPinned" de
@@ -51,12 +51,17 @@ Flickable {
     boundsBehavior: Flickable.StopAtBounds
     interactive: contentHeight > height
 
-    // Preferencia compartida con MusicPanel (la instancia vive en SecondMenu).
+    // Preferencia compartida con MusicPanel y el visualizador de fondo (la
+    // instancia vive en shell.qml).
     property var musicSettings: null
 
     readonly property string currentVisualizer: musicSettings
         ? musicSettings.visualizer
         : "vinyl"
+
+    readonly property string currentDesktopVisualizerMode: musicSettings
+        ? musicSettings.desktopVisualizerMode
+        : "off"
 
     readonly property var visualizerRows: [
         {
@@ -68,6 +73,29 @@ Flickable {
             key: "retro",
             label: "Cassette",
             note: "Cassette con carretes y cinta; se muestra en modo compacto."
+        }
+    ]
+
+    readonly property var desktopVisualizerRows: [
+        {
+            key: "off",
+            label: "Quitar",
+            note: "Apaga el visualizador de fondo."
+        },
+        {
+            key: "bars",
+            label: "Barras",
+            note: "Barras verticales desde el borde inferior."
+        },
+        {
+            key: "waves",
+            label: "Ondas",
+            note: "Onda suave rellena desde el borde inferior."
+        },
+        {
+            key: "solid",
+            label: "Sólidas",
+            note: "Barras redondeadas y opacas como el modo compacto."
         }
     ]
 
@@ -90,7 +118,7 @@ Flickable {
         {
             key: "ghost",
             label: "Ghost",
-            note: "Base blanca pura con las cápsulas en un blanco casi igual."
+            note: "Base blanca pura con los acentos vivos de OLED."
         },
         {
             key: "mamba-negra",
@@ -470,7 +498,7 @@ Flickable {
     readonly property real scaleHeight: Math.max(138, root.height * 0.33)
     // Música cede un poco de alto y Shell pide más: acoge ahora el
     // interruptor de sonidos de eventos.
-    readonly property real musicHeight: Math.max(100, root.height * 0.31)
+    readonly property real musicHeight: Math.max(134, root.height * 0.32)
     readonly property real shellHeight: Math.max(148,
         root.height - root.scaleHeight - root.musicHeight - 2 * root.dashboardGap)
 
@@ -732,74 +760,113 @@ Flickable {
                 title: "Música"
                 subtitle: "Compacto: "
                     + root.labelFor(root.visualizerRows, root.currentVisualizer).toLowerCase()
+                    + " · Fondo: "
+                    + root.labelFor(root.desktopVisualizerRows,
+                        root.currentDesktopVisualizerMode).toLowerCase()
                 iconKind: "music"
 
-                RowLayout {
+                ColumnLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    spacing: 8
+                    spacing: 4
 
-                    Repeater {
-                        model: root.visualizerRows
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 30
+                        spacing: 8
 
-                        delegate: Rectangle {
-                            id: musicOption
+                        Repeater {
+                            model: root.visualizerRows
 
-                            required property var modelData
+                            delegate: Rectangle {
+                                id: musicOption
 
-                            readonly property bool current:
-                                root.currentVisualizer === musicOption.modelData.key
+                                required property var modelData
 
+                                readonly property bool current:
+                                    root.currentVisualizer === musicOption.modelData.key
+
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                radius: 14
+                                // chipHover como los extras de niri configs: la
+                                // tarjeta ya es chip, un chip igual no se ve.
+                                color: musicOption.current
+                                    ? Theme.m3Primary
+                                    : Theme.chipHover
+
+                                Behavior on color {
+                                    ColorAnimation { duration: Theme.durFast }
+                                }
+
+                                Column {
+                                    anchors.centerIn: parent
+                                    spacing: 2
+
+                                    ConfigIcon {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        width: 15
+                                        height: 15
+                                        kind: musicOption.modelData.key === "retro"
+                                            ? "cassette"
+                                            : "vinyl"
+                                        color: musicOption.current
+                                            ? Theme.m3OnPrimary
+                                            : Theme.text
+                                    }
+
+                                    Text {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        text: musicOption.modelData.label
+                                        color: musicOption.current
+                                            ? Theme.m3OnPrimary
+                                            : Theme.text
+                                        font.family: Theme.fontUI
+                                        font.pixelSize: 11
+                                        font.weight: musicOption.current
+                                            ? Font.DemiBold
+                                            : Font.Normal
+                                    }
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (root.musicSettings)
+                                            root.musicSettings.setVisualizer(musicOption.modelData.key);
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Visualizador de fondo a pantalla completa. Un solo
+                    // selector de tres estados: quitarlo o elegir barras/ondas.
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 24
+                        spacing: 6
+
+                        Text {
+                            Layout.preferredWidth: 40
+                            text: "Fondo"
+                            color: Theme.textDim
+                            font.family: Theme.fontUI
+                            font.pixelSize: 10
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
+
+                        SegmentedChoice {
                             Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            radius: 14
-                            // chipHover como los extras de niri configs: la
-                            // tarjeta ya es chip, un chip igual no se ve.
-                            color: musicOption.current
-                                ? Theme.m3Primary
-                                : Theme.chipHover
-
-                            Behavior on color {
-                                ColorAnimation { duration: Theme.durFast }
-                            }
-
-                            Column {
-                                anchors.centerIn: parent
-                                spacing: 6
-
-                                ConfigIcon {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    width: 18
-                                    height: 18
-                                    kind: musicOption.modelData.key === "retro"
-                                        ? "cassette"
-                                        : "vinyl"
-                                    color: musicOption.current
-                                        ? Theme.m3OnPrimary
-                                        : Theme.text
-                                }
-
-                                Text {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    text: musicOption.modelData.label
-                                    color: musicOption.current
-                                        ? Theme.m3OnPrimary
-                                        : Theme.text
-                                    font.family: Theme.fontUI
-                                    font.pixelSize: 12
-                                    font.weight: musicOption.current
-                                        ? Font.DemiBold
-                                        : Font.Normal
-                                }
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    if (root.musicSettings)
-                                        root.musicSettings.setVisualizer(musicOption.modelData.key);
-                                }
+                            Layout.preferredHeight: 24
+                            compact: true
+                            options: root.desktopVisualizerRows
+                            value: root.currentDesktopVisualizerMode
+                            onPicked: (key) => {
+                                if (root.musicSettings)
+                                    root.musicSettings.setDesktopVisualizerMode(key);
                             }
                         }
                     }
@@ -1153,6 +1220,10 @@ Flickable {
 
     FileView {
         id: dockConfigFile
+        preload: false
+        blockAllReads: true
+        blockWrites: true
+        Component.onCompleted: data()
         path: ThemeStyle.configDir + "/dock.json"
         watchChanges: true
         printErrors: false
@@ -1171,6 +1242,10 @@ Flickable {
 
     FileView {
         id: scaleFile
+        preload: false
+        blockAllReads: true
+        blockWrites: true
+        Component.onCompleted: data()
         path: ThemeStyle.configDir + "/scale.env"
         watchChanges: true
         printErrors: false
@@ -1184,6 +1259,10 @@ Flickable {
 
     FileView {
         id: soundPrefsFile
+        preload: false
+        blockAllReads: true
+        blockWrites: true
+        Component.onCompleted: data()
         path: ThemeStyle.configDir + "/sound.json"
         watchChanges: true
         printErrors: false
@@ -1202,6 +1281,10 @@ Flickable {
 
     FileView {
         id: kdeGlobalsFile
+        preload: false
+        blockAllReads: true
+        blockWrites: true
+        Component.onCompleted: data()
         path: Quickshell.env("HOME") + "/.config/kdeglobals"
         watchChanges: true
         printErrors: false
@@ -1220,6 +1303,10 @@ Flickable {
 
     FileView {
         id: materialFile
+        preload: false
+        blockAllReads: true
+        blockWrites: true
+        Component.onCompleted: data()
         path: ThemeStyle.palettePathFor("material")
         watchChanges: true
         printErrors: false
@@ -1236,6 +1323,10 @@ Flickable {
 
     FileView {
         id: oledFile
+        preload: false
+        blockAllReads: true
+        blockWrites: true
+        Component.onCompleted: data()
         path: ThemeStyle.palettePathFor("oled")
         watchChanges: true
         printErrors: false
@@ -1252,6 +1343,10 @@ Flickable {
 
     FileView {
         id: perlaFile
+        preload: false
+        blockAllReads: true
+        blockWrites: true
+        Component.onCompleted: data()
         path: ThemeStyle.palettePathFor("perla")
         watchChanges: true
         printErrors: false
@@ -1268,6 +1363,10 @@ Flickable {
 
     FileView {
         id: ghostFile
+        preload: false
+        blockAllReads: true
+        blockWrites: true
+        Component.onCompleted: data()
         path: ThemeStyle.palettePathFor("ghost")
         watchChanges: true
         printErrors: false
@@ -1284,6 +1383,10 @@ Flickable {
 
     FileView {
         id: mambaNegraFile
+        preload: false
+        blockAllReads: true
+        blockWrites: true
+        Component.onCompleted: data()
         path: ThemeStyle.palettePathFor("mamba-negra")
         watchChanges: true
         printErrors: false

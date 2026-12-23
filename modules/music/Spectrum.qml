@@ -26,6 +26,18 @@ Item {
 
     property int barCount: SpectrumMath.BARS
 
+    // Barras visibles para el ancho disponible: cava publica 128 bandas,
+    // pero el modo compacto pinta 32 y el visualizador de fondo interpolaba
+    // para no verse como bloques enormes en pantallas anchas. 0 = usar
+    // barCount tal cual, sin remuestreo.
+    property int detailBars: 0
+
+    // Aspecto de las barras: márgenes, separación y radio. El visualizador
+    // de fondo las pega a los bordes y les da un margen mínimo.
+    property real barInset: 16
+    property real barSpacing: 3
+    property real barRadius: 2
+
     // Modo onda: una curva suave en vez de barras. Se usa de fondo en la
     // tarjeta de perfil, así que va translúcida.
     property bool waveStyle: false
@@ -35,6 +47,11 @@ Item {
     // la carátula y desvaneciéndose hacia el centro.
     property bool symmetric: false
 
+    // Barras sólidas del visualizador de fondo: barras finas y numerosas,
+    // opacas y con el degradado del modo compacto, creciendo sólo hacia
+    // arriba desde el borde inferior sin redondeo visible en la base.
+    property bool solidStyle: false
+
     // Niveles suavizados del último frame, de 0 a 1. Es `list<real>` y no
     // `property var` por el mismo motivo que la lista de bytes: guardado en
     // una `var`, QML lo devuelve como QVariant y su conversión a JavaScript
@@ -43,39 +60,34 @@ Item {
 
     implicitHeight: 64
 
-    onActiveChanged: {
-        if (active) {
-            // El propio sampler se guarda de duplicados: si ya hay uno con
-            // este datadir, el nuevo se sale solo.
-            feed.running = true;
-        } else {
-            stopSampler();
-            root.levels = [];
+    // El sampler (spectrumfeed.py; se detiene con spectrumfeed[.]py) vive en
+    // el singleton SpectrumFeed: varios espectros pueden estar activos a la
+    // vez y sólo se para cuando se va el último cliente.
+    property bool holdingFeed: false
+
+    function syncFeed() {
+        if (root.active && !root.holdingFeed) {
+            root.holdingFeed = true;
+            SpectrumFeed.acquire();
+        } else if (!root.active && root.holdingFeed) {
+            root.holdingFeed = false;
+            SpectrumFeed.release();
         }
     }
 
-    function stopSampler() {
-        if (feedStop.running)
-            return;
-
-        feedStop.running = true;
+    onActiveChanged: {
+        root.syncFeed();
+        if (!root.active)
+            root.levels = [];
     }
 
-    // Arranca el sampler de cava.
-    Process {
-        id: feed
-        command: [
-            "python3",
-            Quickshell.shellPath("modules/music/spectrumfeed.py"),
-            Quickshell.env("HOME") + "/.cache/caparazon"
-        ]
-    }
+    Component.onCompleted: root.syncFeed()
 
-    // Para el sampler. El patrón con corchetes no coincide con el propio
-    // pkill, así que no se mata a sí mismo.
-    Process {
-        id: feedStop
-        command: ["pkill", "-f", "spectrumfeed[.]py"]
+    Component.onDestruction: {
+        if (root.holdingFeed) {
+            root.holdingFeed = false;
+            SpectrumFeed.release();
+        }
     }
 
     // Los bytes que publica el sampler. La lista es `list<int>` y no
@@ -84,6 +96,10 @@ Item {
     // reventaba (QJSEngine::create) cada vez que recargaba la shell.
     FileView {
         id: waves
+        preload: false
+        blockAllReads: true
+        blockWrites: true
+        Component.onCompleted: data()
         path: Quickshell.env("HOME") + "/.cache/caparazon/waves.json"
         watchChanges: true
         printErrors: false
@@ -105,6 +121,15 @@ Item {
             wavesAdapter.spec, root.levels, root.playing,
             root.barCount, SpectrumMath.ATTACK, SpectrumMath.RELEASE)
     }
+
+    // Niveles que se pintan como barras: con detailBars se interpolan los
+    // niveles a lo ancho de la pantalla; en el panel bastan los originales.
+    readonly property list<real> shownLevels: root.detailBars > 0
+        ? SpectrumMath.resampleLevels(root.levels, root.detailBars)
+        : root.levels
+    readonly property int rowBars: root.detailBars > 0
+        ? root.detailBars
+        : root.barCount
 
     // Hay actividad si alguna banda está por encima del suelo. Sin música
     // los niveles caen a cero y la onda desaparece.
@@ -201,28 +226,78 @@ Item {
 
     Row {
         anchors.fill: parent
-        anchors.leftMargin: 16
-        anchors.rightMargin: 16
-        spacing: 3
-        visible: !root.waveStyle && !root.symmetric
+        anchors.leftMargin: root.barInset
+        anchors.rightMargin: root.barInset
+        spacing: root.barSpacing
+        visible: !root.waveStyle && !root.symmetric && !root.solidStyle
+            && root.hasActivity
 
         Repeater {
-            model: root.barCount
+            model: root.rowBars
 
             delegate: Rectangle {
                 id: bar
 
-                readonly property real level: index < root.levels.length
-                    ? root.levels[index]
+                readonly property real level: index < root.shownLevels.length
+                    ? root.shownLevels[index]
                     : 0
 
-                width: (parent.width - (root.barCount - 1) * parent.spacing)
-                    / root.barCount
+                width: (parent.width - (root.rowBars - 1) * parent.spacing)
+                    / Math.max(1, root.rowBars)
                 height: Math.max(2, level * parent.height)
                 anchors.bottom: parent.bottom
-                radius: Math.min(2, width / 2)
+                radius: Math.min(root.barRadius, width / 2)
                 color: SpectrumMath.mixColor(
-                    Theme.m3Primary, Theme.m3Tertiary, index, root.barCount)
+                    Theme.m3Primary, Theme.m3Tertiary, index, root.rowBars)
+            }
+        }
+    }
+
+    // ── Barras sólidas ────────────────────────────────────────────────
+    // Barras finas y numerosas con el degradado del modo compacto, sin
+    // transparencia ni desvanecido. Crecen sólo hacia arriba y la base se
+    // alarga más allá del borde inferior para que último redondeo quede
+    // recortado por la pantalla y no se note de dónde nacen.
+    Item {
+        id: solidBars
+        anchors.fill: parent
+        // Sin sonido (silencio o pausa) no deja rastro de barras mínimas.
+        visible: root.solidStyle && root.hasActivity
+
+        readonly property int totalBars: Math.max(1, root.rowBars)
+        readonly property real pitch: width / totalBars
+        readonly property real barWidth: Math.max(2, pitch * 0.70)
+        readonly property real maxBarHeight: height * 0.86
+
+        Repeater {
+            model: solidBars.totalBars
+
+            delegate: Rectangle {
+                id: solidBar
+                required property int index
+
+                readonly property real level: index < root.shownLevels.length
+                    ? root.shownLevels[index]
+                    : 0
+                // La altura visible nunca baja de medio ancho: así la
+                // cápsula conserva el radio superior y su base queda
+                // siempre fuera del borde de la pantalla.
+                readonly property real visibleHeight: Math.max(
+                    solidBars.barWidth / 2,
+                    SpectrumMath.sideHeight(level) * solidBars.maxBarHeight)
+
+                // Las bandas en silencio no se dibujan: evita la fila de
+                // muñones pegados al borde cuando no suena nada.
+                visible: level > 0.01
+                x: index * solidBars.pitch
+                    + (solidBars.pitch - solidBars.barWidth) / 2
+                width: solidBars.barWidth
+                height: visibleHeight + width / 2
+                y: solidBars.height - visibleHeight
+                radius: width / 2
+                color: SpectrumMath.mixColor(
+                    Theme.m3Primary, Theme.m3Tertiary,
+                    index, solidBars.totalBars)
             }
         }
     }

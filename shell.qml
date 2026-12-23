@@ -9,6 +9,7 @@ import "modules/bar"
 import "modules/appmenu"
 import "modules/dock"
 import "modules/icons"
+import "modules/music"
 import "theme"
 
 // Caparazón — punto de entrada.
@@ -19,6 +20,34 @@ ShellRoot {
     // Watcher de la ventana activa: un solo journalctl para todas las barras.
     ActiveWindowService {
         id: activeWindowService
+    }
+
+    // Preferencias de Música compartidas por el panel, Configs y el
+    // visualizador de fondo: una sola instancia evita que se pisen al
+    // guardar y mantiene viva la preferencia con el menú cerrado.
+    MusicSettings {
+        id: musicSettingsStore
+    }
+
+    // Visualizador de audio de fondo: la ventana sólo existe mientras está
+    // activado en Configs > Música. Se coloca sobre el wallpaper y detrás de
+    // barra, dock y ventanas, y se funde cuando no hay reproducción.
+    Component {
+        id: desktopVisualizerComponent
+
+        DesktopVisualizer {
+            enabled: musicSettingsStore.desktopVisualizer
+            visualizerStyle: musicSettingsStore.desktopVisualizerStyle
+            screen: ShellLayout.primaryScreen
+        }
+    }
+
+    Loader {
+        id: desktopVisualizerLoader
+        active: musicSettingsStore.loaded
+            && musicSettingsStore.desktopVisualizer
+            && ShellLayout.primaryScreen !== null
+        sourceComponent: desktopVisualizerComponent
     }
 
     // Arranca (si hace falta) el puente KWin que publica escritorios ocupados.
@@ -293,12 +322,14 @@ ShellRoot {
         property bool keepAwake: false
     }
 
-    // Ventana auxiliar de 1×1 px. El protocolo de inactividad de Wayland
-    // exige una ventana visible asociada al inhibidor, así que se mapea una
-    // mínima en vez de usar la barra (que puede ocultarse).
+    // Ventana auxiliar de 1×1 px para el inhibidor de inactividad. El
+    // protocolo de Wayland exige una ventana mapeada asociada al inhibidor,
+    // pero una ventana visible cuesta su propio contexto GL y su hilo de
+    // render aunque mida 1×1: sólo se mapea mientras "mantener despierto"
+    // está activo.
     PanelWindow {
         id: keepAwakeWindow
-        visible: true
+        visible: shellRoot.quickState.keepAwake
         implicitWidth: 1
         implicitHeight: 1
         color: "transparent"
@@ -491,6 +522,7 @@ ShellRoot {
             trayMenuState: shellRoot.trayMenuState
             notificationServer: notifServer
             activeWindowAppId: activeWindowService.appId
+            musicSettings: musicSettingsStore
             cpuUsage: resourceService.cpu
             ramUsage: resourceService.ram
             gpuUsage: resourceService.gpu

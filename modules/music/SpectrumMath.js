@@ -3,14 +3,18 @@
 // Lógica del espectro de audio del modo compacto de Música.
 //
 // El espectro viene de cava: el sampler (modules/music/spectrumfeed.py,
-// adaptado del wavefeed.py del plugin de Noctalia) publica 32 bytes por
+// adaptado del wavefeed.py del plugin de Noctalia) publica 128 bytes por
 // frame en waves.json. Aquí se traducen a niveles 0..1, se suavizan para que
 // no parpadeen y se interpolan los colores del tema a lo ancho.
 //
 // Es JavaScript puro a propósito: se puede probar con node sin levantar la
 // shell (tests/support/spectrum_math_harness.js).
 
-// Número de barras del espectro, el mismo que pide cava.
+// Bandas que pide cava al sampler: un byte por banda en cada frame.
+var SOURCE_BARS = 128;
+
+// Barras que pinta el espectro compacto por defecto. Las bandas de cava se
+// promedian por grupos para repartir todo el espectro entre estas barras.
 var BARS = 32;
 
 // Cuánto sube una barra hacia un pico nuevo y cuánto baja después. Subir
@@ -66,6 +70,51 @@ function asLevels(source) {
     return values;
 }
 
+// Reparte los niveles disponibles (ya normalizados a 0..1) entre el número
+// de barras que se van a pintar, interpolando linealmente. Las 32 bandas de
+// cava se ven como bloques enormes a pantalla completa; con 96 barras el
+// dibujo conserva la forma del espectro y llena todo el ancho.
+function resampleLevels(values, count) {
+    var source = asLevels(values);
+    var total = Number(count);
+    if (!isFinite(total) || total <= 0)
+        return [];
+    total = Math.floor(total);
+
+    if (source.length === 0) {
+        var zeros = [];
+        for (var z = 0; z < total; ++z)
+            zeros.push(0);
+        return zeros;
+    }
+
+    if (source.length === 1) {
+        var single = clamp01(source[0]);
+        var repeated = [];
+        for (var r = 0; r < total; ++r)
+            repeated.push(single);
+        return repeated;
+    }
+
+    var out = [];
+    for (var i = 0; i < total; ++i) {
+        var position = total > 1
+            ? (i * (source.length - 1)) / (total - 1)
+            : 0;
+        var low = Math.floor(position);
+        var high = Math.min(low + 1, source.length - 1);
+        var fraction = position - low;
+        var left = Number(source[low]);
+        var right = Number(source[high]);
+        if (!isFinite(left))
+            left = 0;
+        if (!isFinite(right))
+            right = 0;
+        out.push(clamp01(left + (right - left) * fraction));
+    }
+    return out;
+}
+
 // Mezcla cada barra con sus vecinas. Sin esto cada bin va por libre y las
 // barras parpadean solas; mezcladas se mueven a bandas, como en un
 // analizador de espectro.
@@ -78,6 +127,38 @@ function groupTargets(targets) {
         grouped.push(left * 0.25 + targets[i] * 0.5 + right * 0.25);
     }
     return grouped;
+}
+
+// Cuando cava publica más bandas que barras se van a pintar (las 128 bandas
+// del sampler frente a las 32 del modo compacto), promedia cada grupo
+// contiguo en vez de interpolar: cada barra resume su tramo real del espectro
+// y no dibuja una ola inventada entre bandas. Devuelve null si no hay que
+// reducir, para que el llamador use las bandas tal cual.
+function downmixLevels(source, count) {
+    var values = asLevels(source);
+    var total = Number(count);
+    if (!isFinite(total) || total <= 0)
+        return null;
+    total = Math.floor(total);
+    if (values.length <= total)
+        return null;
+
+    var out = [];
+    for (var i = 0; i < total; ++i) {
+        var start = (i * values.length) / total;
+        var end = ((i + 1) * values.length) / total;
+        var sum = 0;
+        var weight = 0;
+        for (var k = Math.floor(start); k < Math.ceil(end); ++k) {
+            var overlap = Math.min(end, k + 1) - Math.max(start, k);
+            if (overlap <= 0)
+                continue;
+            sum += levelFromByte(values[k]) * overlap;
+            weight += overlap;
+        }
+        out.push(weight > 0 ? sum / weight : 0);
+    }
+    return out;
 }
 
 // Los niveles del siguiente frame. `spec` son los bytes que publica el
@@ -102,11 +183,15 @@ function nextLevels(spec, previous, playing, barCount, attack, release) {
     var before = asLevels(previous);
 
     var targets = [];
-    for (var i = 0; i < count; ++i) {
-        var target = 0;
-        if (playing && i < source.length)
-            target = levelFromByte(source[i]);
-        targets.push(target);
+    if (playing && source.length > count) {
+        targets = downmixLevels(source, count) || [];
+    } else {
+        for (var i = 0; i < count; ++i) {
+            var target = 0;
+            if (playing && i < source.length)
+                target = levelFromByte(source[i]);
+            targets.push(target);
+        }
     }
 
     var grouped = groupTargets(targets);
