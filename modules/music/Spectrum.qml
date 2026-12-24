@@ -52,6 +52,25 @@ Item {
     // arriba desde el borde inferior sin redondeo visible en la base.
     property bool solidStyle: false
 
+    // Modo Marea: una ola rellena anclada al borde superior y creciendo
+    // hacia abajo. Se dibuja en una sola figura Shape (un paso de render),
+    // con 64 puntos de control suavizados por Catmull-Rom y un trazo
+    // continuo de 2 px. El relleno se traslapa por dentro del borde y a los
+    // lados para que no asomen rendijas ni rebabas claras.
+    property bool mareaStyle: false
+    property real mareaMinHeight: Theme.barHeight
+    property real mareaMaxHeight: Math.round(Theme.barHeight * 1.5)
+    property color mareaColor: Theme.m3Surface
+    property color mareaEdgeColor: Theme.m3Primary
+    property real mareaEdgeWidth: 2
+    property real mareaGlowWidth: 4
+    property real mareaGlowOpacity: 0.12
+    // Fase y energía suavizadas que animan la ola (las actualiza el timer).
+    property real mareaPhase: 0
+    property real mareaBass: 0
+    property real mareaTreble: 0
+    property double mareaLastTick: 0
+
     // Niveles suavizados del último frame, de 0 a 1. Es `list<real>` y no
     // `property var` por el mismo motivo que la lista de bytes: guardado en
     // una `var`, QML lo devuelve como QVariant y su conversión a JavaScript
@@ -117,9 +136,13 @@ Item {
         running: root.active
         interval: 33
         repeat: true
-        onTriggered: root.levels = SpectrumMath.nextLevels(
-            wavesAdapter.spec, root.levels, root.playing,
-            root.barCount, SpectrumMath.ATTACK, SpectrumMath.RELEASE)
+        onTriggered: {
+            root.levels = SpectrumMath.nextLevels(
+                wavesAdapter.spec, root.levels, root.playing,
+                root.barCount, SpectrumMath.ATTACK, SpectrumMath.RELEASE)
+            if (root.mareaStyle)
+                root.tickMarea()
+        }
     }
 
     // Niveles que se pintan como barras: con detailBars se interpolan los
@@ -179,6 +202,202 @@ Item {
     }
 
 
+    // Energía suavizada de los graves: sube la amplitud de la ola.
+    // Exponente suave para que responda rápido al bajo y gane presencia.
+    readonly property real mareaPulse: Math.min(1,
+        Math.pow(Math.max(0, root.mareaBass), 0.55) * 1.5)
+
+    // Un tick de Marea: calcula la energía de graves (extremo grave del
+    // espectro) y agudos (extremo agudo), las suaviza y avanza la fase.
+    // Los graves suben la amplitud; los agudos aceleran el movimiento.
+    function tickMarea() {
+        const now = Date.now();
+        const dt = root.mareaLastTick > 0
+            ? Math.min(0.1, Math.max(0.008, (now - root.mareaLastTick) / 1000))
+            : 0.033;
+        root.mareaLastTick = now;
+
+        let bassSum = 0;
+        let bassCount = 0;
+        let trebleSum = 0;
+        let trebleCount = 0;
+        const levels = root.levels;
+        const n = levels.length;
+        if (n > 0) {
+            const bassEnd = Math.max(1, Math.floor(n * 0.22));
+            for (let i = 0; i < bassEnd; ++i) {
+                bassSum += Number(levels[i]) || 0;
+                bassCount += 1;
+            }
+            const trebleStart = Math.max(bassEnd, Math.floor(n * 0.62));
+            for (let i = trebleStart; i < n; ++i) {
+                trebleSum += Number(levels[i]) || 0;
+                trebleCount += 1;
+            }
+        }
+        const bassTarget = bassCount > 0
+            ? Math.min(1, (bassSum / bassCount) * 3.4) : 0;
+        const trebleTarget = trebleCount > 0
+            ? Math.min(1, (trebleSum / trebleCount) * 4.0) : 0;
+        root.mareaBass += (bassTarget - root.mareaBass)
+            * (bassTarget > root.mareaBass ? 0.38 : 0.06);
+        root.mareaTreble += (trebleTarget - root.mareaTreble)
+            * (trebleTarget > root.mareaTreble ? 0.32 : 0.05);
+
+        // En silencio (agudos a cero) la deriva sigue siendo lenta pero
+        // perceptible; los agudos aceleran el avance.
+        const speed = 1.0 + root.mareaTreble * 2.4;
+        root.mareaPhase += dt * speed;
+    }
+
+    // Altura de la onda en t (0..1 a lo ancho, con 4 px de margen a cada
+    // lado). Cuatro frecuencias distintas evitan que el patrón se repita
+    // y dan a la ola más ondulaciones visibles.
+    function mareaY(t, phase) {
+        const h = root.height;
+        const lineW = Math.max(1, root.mareaEdgeWidth);
+        const minH = Math.max(0, Math.min(h, Math.round(root.mareaMinHeight)));
+        const maxH = Math.max(minH,
+            Math.min(h, Math.round(root.mareaMaxHeight)));
+        const topY = minH;
+        const bottomY = Math.max(topY, maxH - lineW * 0.5);
+        const midY = (topY + bottomY) * 0.5;
+        const amp = (bottomY - topY) * 0.5 * (0.42 + 0.58 * root.mareaPulse);
+        const wave =
+            0.36 * Math.sin(2 * Math.PI * 4 * t + phase)
+            + 0.28 * Math.sin(2 * Math.PI * 7 * t - phase * 1.31 + 0.9)
+            + 0.21 * Math.sin(2 * Math.PI * 13 * t + phase * 0.73 + 1.7)
+            + 0.15 * Math.sin(2 * Math.PI * 19 * t - phase * 1.9 + 3.4);
+        const norm = Math.max(-1, Math.min(1, wave * 1.3));
+        return Math.max(topY, Math.min(bottomY, midY + norm * amp));
+    }
+
+    // Puntos de control de la curva: 64 a todo el ancho.
+    function mareaControlPoints() {
+        const pts = [];
+        const w = root.width;
+        const h = root.height;
+        if (!root.mareaStyle || w <= 0 || h <= 0)
+            return pts;
+        const phase = root.mareaPhase;
+        for (let i = 0; i < 64; ++i) {
+            const t = i / 63;
+            pts.push({
+                x: Math.round(-4 + (w + 8) * t),
+                y: root.mareaY(t, phase)
+            });
+        }
+        return pts;
+    }
+
+    // Catmull-Rom con 3 subdivisiones por tramo: la curva pasa por los 64
+    // puntos de control y sale lisa, sin esquinas de polilínea.
+    function mareaCurve(pts) {
+        const out = [];
+        const n = pts.length;
+        if (n < 2)
+            return out;
+        const steps = 3;
+        for (let i = 0; i < n - 1; ++i) {
+            const p0 = pts[Math.max(0, i - 1)];
+            const p1 = pts[i];
+            const p2 = pts[i + 1];
+            const p3 = pts[Math.min(n - 1, i + 2)];
+            for (let s = 0; s < steps; ++s) {
+                const t = s / steps;
+                const t2 = t * t;
+                const t3 = t2 * t;
+                out.push({
+                    x: 0.5 * (2 * p1.x + (-p0.x + p2.x) * t
+                        + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2
+                        + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
+                    y: 0.5 * (2 * p1.y + (-p0.y + p2.y) * t
+                        + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2
+                        + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3)
+                });
+            }
+        }
+        out.push(pts[n - 1]);
+        return out;
+    }
+
+    // Curva muestreada una sola vez por frame; el relleno y los tramos del
+    // trazo la comparten para no recalcularla 30 veces por tick.
+    readonly property var mareaPoints:
+        root.mareaCurve(root.mareaControlPoints())
+
+    // Relleno de la ola: de la parte superior (y=-1, para no dejar rendija
+    // en el borde) hasta pasar por debajo de la línea y de su brillo, y de
+    // x=-4 a w+8. Así el trazo se apoya siempre en el relleno opaco y su
+    // antialiasing no se mezcla con el fondo claro, que dejaba píxeles
+    // blanquecinos entre el borde y el fondo.
+    readonly property list<point> mareaFillPath: {
+        const path = [];
+        const w = root.width;
+        const h = root.height;
+        if (!root.mareaStyle || w <= 0 || h <= 0)
+            return path;
+        const curve = root.mareaPoints;
+        if (!curve || curve.length < 2)
+            return path;
+        const lineW = Math.max(1, root.mareaEdgeWidth);
+        const underlap = Math.max(lineW, root.mareaGlowWidth) * 0.5 + 1;
+        path.push(Qt.point(-4, -1));
+        for (let i = 0; i < curve.length; ++i) {
+            path.push(Qt.point(curve[i].x,
+                Math.min(h, curve[i].y + underlap)));
+        }
+        path.push(Qt.point(curve[curve.length - 1].x, -1));
+        return path;
+    }
+
+    // Trazo continuo de la curva (un solo PathPolyline para la línea y
+    // otro para su brillo). Partir el trazo en tramos por el degradado
+    // hacía que se vieran juntas y desgarros al moverse.
+    readonly property list<point> mareaStrokePath: {
+        const pts = [];
+        const curve = root.mareaPoints;
+        if (!curve || curve.length < 2)
+            return pts;
+        for (let i = 0; i < curve.length; ++i)
+            pts.push(Qt.point(curve[i].x, curve[i].y));
+        return pts;
+    }
+
+    // Una sola figura: relleno con degradado del color de fondo del estilo
+    // al color de énfasis. El fondo base llega hasta la mitad de la altura
+    // de la barra y el degradado arranca ahí hacia el color de énfasis.
+    // Sin trazo, para que el antialiasing de la curva no deje píxeles
+    // blancos.
+    Shape {
+        id: mareaShape
+        anchors.fill: parent
+        visible: root.mareaStyle
+        antialiasing: true
+        smooth: true
+        preferredRendererType: Shape.CurveRenderer
+
+        ShapePath {
+            fillGradient: LinearGradient {
+                x1: 0; y1: 0
+                x2: 0; y2: root.height
+                GradientStop { position: 0; color: root.mareaColor }
+                GradientStop {
+                    position: root.height > 0
+                        ? Math.min(1, (Theme.barHeight * 0.5) / root.height)
+                        : 1
+                    color: root.mareaColor
+                }
+                GradientStop { position: 1; color: root.mareaEdgeColor }
+            }
+            strokeColor: "transparent"
+
+            PathPolyline {
+                path: root.mareaFillPath
+            }
+        }
+    }
+
     // ── Modo onda ─────────────────────────────────────────────────────
     // Relleno y trazo van en Shapes separados, no en dos ShapePath del
     // mismo Shape: ahí el orden de dibujado no es el que se declara y el
@@ -230,7 +449,7 @@ Item {
         anchors.rightMargin: root.barInset
         spacing: root.barSpacing
         visible: !root.waveStyle && !root.symmetric && !root.solidStyle
-            && root.hasActivity
+            && !root.mareaStyle && root.hasActivity
 
         Repeater {
             model: root.rowBars

@@ -79,23 +79,23 @@ Flickable {
     readonly property var desktopVisualizerRows: [
         {
             key: "off",
-            label: "Quitar",
-            note: "Apaga el visualizador de fondo."
+            label: "Silencio",
+            note: "Apaga el visualizador."
         },
         {
             key: "bars",
-            label: "Barras",
-            note: "Barras verticales desde el borde inferior."
+            label: "Escamas",
+            note: "Escamas que crecen desde el borde inferior."
         },
         {
             key: "waves",
-            label: "Ondas",
-            note: "Onda suave rellena desde el borde inferior."
+            label: "Mareas",
+            note: "Marea suave que rellena el borde inferior."
         },
         {
             key: "solid",
-            label: "Sólidas",
-            note: "Barras redondeadas y opacas como el modo compacto."
+            label: "Núcleo",
+            note: "Barras redondeadas y opacas, como el modo compacto."
         }
     ]
 
@@ -229,7 +229,9 @@ Flickable {
         {
             key: "top",
             label: "Arriba",
-            note: "Espejado: se oculta hacia arriba y el borde caliente es el superior."
+            note: "Espejado: se oculta hacia arriba y el borde caliente es el superior.",
+            // En Modo Marea el borde superior es de la barra.
+            disabled: ShellLayout.mareaActive
         },
         {
             key: "bottom",
@@ -265,7 +267,9 @@ Flickable {
         {
             key: "dynamic",
             label: "Dinámica",
-            note: "Se oculta y sale al acercar el ratón al borde."
+            note: "Se oculta y sale al acercar el ratón al borde.",
+            // En Modo Marea la barra va siempre anclada arriba.
+            disabled: ShellLayout.mareaActive
         },
         {
             key: "anchored",
@@ -758,22 +762,33 @@ Flickable {
                 width: root.rightColumnWidth
                 height: root.musicHeight
                 title: "Música"
-                subtitle: "Compacto: "
-                    + root.labelFor(root.visualizerRows, root.currentVisualizer).toLowerCase()
-                    + " · Fondo: "
-                    + root.labelFor(root.desktopVisualizerRows,
-                        root.currentDesktopVisualizerMode).toLowerCase()
                 iconKind: "music"
 
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    spacing: 4
+                    spacing: 6
 
+                    // Vinilo / Cassette: una sola línea compacta (icono
+                    // inline + texto), con la misma etiqueta a la izquierda
+                    // que la fila de visualizadores para que todo alinee.
                     RowLayout {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 30
-                        spacing: 8
+                        Layout.fillHeight: true
+                        Layout.minimumHeight: 26
+                        spacing: 6
+
+                        Text {
+                            Layout.preferredWidth: 72
+                            Layout.fillHeight: true
+                            verticalAlignment: Text.AlignVCenter
+                            text: "Compacto"
+                            color: Theme.textDim
+                            font.family: Theme.fontUI
+                            font.pixelSize: 9
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
 
                         Repeater {
                             model: root.visualizerRows
@@ -788,7 +803,7 @@ Flickable {
 
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
-                                radius: 14
+                                radius: 13
                                 // chipHover como los extras de niri configs: la
                                 // tarjeta ya es chip, un chip igual no se ve.
                                 color: musicOption.current
@@ -799,14 +814,14 @@ Flickable {
                                     ColorAnimation { duration: Theme.durFast }
                                 }
 
-                                Column {
+                                Row {
                                     anchors.centerIn: parent
-                                    spacing: 2
+                                    spacing: 5
 
                                     ConfigIcon {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        width: 15
-                                        height: 15
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 13
+                                        height: 13
                                         kind: musicOption.modelData.key === "retro"
                                             ? "cassette"
                                             : "vinyl"
@@ -816,13 +831,13 @@ Flickable {
                                     }
 
                                     Text {
-                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        anchors.verticalCenter: parent.verticalCenter
                                         text: musicOption.modelData.label
                                         color: musicOption.current
                                             ? Theme.m3OnPrimary
                                             : Theme.text
                                         font.family: Theme.fontUI
-                                        font.pixelSize: 11
+                                        font.pixelSize: 10
                                         font.weight: musicOption.current
                                             ? Font.DemiBold
                                             : Font.Normal
@@ -841,26 +856,29 @@ Flickable {
                         }
                     }
 
-                    // Visualizador de fondo a pantalla completa. Un solo
-                    // selector de tres estados: quitarlo o elegir barras/ondas.
+                    // Visualizadores a pantalla completa: silencio o un
+                    // estilo de visualizador.
                     RowLayout {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 24
+                        Layout.fillHeight: true
+                        Layout.minimumHeight: 26
                         spacing: 6
 
                         Text {
-                            Layout.preferredWidth: 40
-                            text: "Fondo"
+                            Layout.preferredWidth: 72
+                            Layout.fillHeight: true
+                            verticalAlignment: Text.AlignVCenter
+                            text: "Visualizadores"
                             color: Theme.textDim
                             font.family: Theme.fontUI
-                            font.pixelSize: 10
+                            font.pixelSize: 9
                             font.weight: Font.DemiBold
                             elide: Text.ElideRight
                         }
 
                         SegmentedChoice {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 24
+                            Layout.alignment: Qt.AlignVCenter
                             compact: true
                             options: root.desktopVisualizerRows
                             value: root.currentDesktopVisualizerMode
@@ -1008,7 +1026,7 @@ Flickable {
                             options: root.configuring === "bar"
                                 ? root.barModeRows : root.dockModeRows
                             value: root.configuring === "bar"
-                                ? (ShellLayout.barAnchored ? "anchored" : "dynamic")
+                                ? (ShellLayout.effectiveBarAnchored ? "anchored" : "dynamic")
                                 : (root.dockAnchored ? "anchored" : "dynamic")
                             onPicked: (key) => {
                                 if (root.configuring === "bar")
@@ -1030,13 +1048,28 @@ Flickable {
                             options: root.configuring === "bar"
                                 ? root.barPositionRows : root.dockPositionRows
                             value: root.configuring === "bar"
-                                ? ShellLayout.barPosition : ShellLayout.dockPosition
+                                ? ShellLayout.barPosition : ShellLayout.effectiveDockPosition
                             onPicked: (key) => {
                                 if (root.configuring === "bar")
                                     ShellLayout.setBarPosition(key);
                                 else
                                     ShellLayout.setDockPosition(key);
                             }
+                        }
+
+                        // Aviso de las restricciones del Modo Marea mientras
+                        // está activo: la barra va anclada arriba y el
+                        // dock no puede ir arriba.
+                        Text {
+                            visible: ShellLayout.mareaActive
+                            text: root.configuring === "bar"
+                                ? "En Modo Marea la barra va anclada arriba: la opción Dinámica está desactivada hasta desactivar el modo."
+                                : "En Modo Marea el dock no puede ir arriba: ese borde es de la barra."
+                            color: Theme.textDim
+                            font.family: Theme.fontUI
+                            font.pixelSize: 10
+                            wrapMode: Text.WordWrap
+                            Layout.fillWidth: true
                         }
 
                         RowLayout {

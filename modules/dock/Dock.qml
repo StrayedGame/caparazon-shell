@@ -383,6 +383,17 @@ PanelWindow {
     }
 
     property real reveal: 0
+    // Modo Marea: el repliegue durante el cambio de borde reutiliza la
+    // animación de entrada del dock. El ancho no se toca: lo deriva siempre
+    // el propio dock de su contenido (targetWidth).
+    Connections {
+        target: ShellLayout
+
+        function onMareaSwitchingChanged() {
+            dock.reveal = ShellLayout.mareaSwitching ? 0 : 1;
+        }
+    }
+
     Component.onCompleted: {
         widthReady = true;
         dockWidth = targetWidth;
@@ -390,7 +401,10 @@ PanelWindow {
     }
 
     Behavior on reveal {
-        NumberAnimation { duration: 460; easing.type: Easing.OutCubic }
+        NumberAnimation {
+            duration: ShellLayout.mareaSwitching ? Theme.dur : 460
+            easing.type: Easing.OutCubic
+        }
     }
 
     Item {

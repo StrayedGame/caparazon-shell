@@ -158,12 +158,15 @@ def test_configs_offer_all_background_visualizer_styles() -> None:
     for key in ('key: "off"', 'key: "bars"', 'key: "waves"', 'key: "solid"'):
         assert key in panel
     for label in (
-        'label: "Quitar"',
-        'label: "Barras"',
-        'label: "Ondas"',
-        'label: "Sólidas"',
+        'label: "Silencio"',
+        'label: "Escamas"',
+        'label: "Mareas"',
+        'label: "Núcleo"',
     ):
         assert label in panel
+    assert 'text: "Visualizadores"' in panel
+    assert '" · Fondo: "' not in panel
+    assert 'text: "Fondo"' not in panel
     assert "root.desktopVisualizerRows" in panel
     assert "root.currentDesktopVisualizerMode" in panel
     assert "root.musicSettings.setDesktopVisualizerMode(key)" in panel

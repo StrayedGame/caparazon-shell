@@ -510,8 +510,8 @@ ShellRoot {
         model: Quickshell.screens
         delegate: Bar {
             shown: ShellLayout.barShownFor(modelData)
-            position: ShellLayout.barPosition
-            anchored: ShellLayout.barAnchored
+            position: ShellLayout.effectiveBarPosition
+            anchored: ShellLayout.effectiveBarAnchored
             workspacesService: workspacesSvc
             powerMenuState: shellRoot.powerMenuState
             appMenuState: shellRoot.appMenuState
@@ -536,7 +536,7 @@ ShellRoot {
         model: ShellLayout.dockScreens
         delegate: Dock {
             screen: modelData
-            position: ShellLayout.dockPosition
+            position: ShellLayout.effectiveDockPosition
             activeAppId: activeWindowService.appId
             windowAppIds: activeWindowService.windowAppIds
             trayMenuState: shellRoot.trayMenuState
