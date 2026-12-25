@@ -1,11 +1,9 @@
 import Quickshell
-import Quickshell.Io
 import Quickshell.Services.Mpris
 import Quickshell.Wayland
 import QtQuick
 import "../../theme"
 import "SpectrumMath.js" as SpectrumMath
-import "LightningSpectrum.qml"
 
 /*
   Visualizador de audio de fondo.
@@ -14,11 +12,12 @@ import "LightningSpectrum.qml"
   y por debajo de ventanas, barra y dock. Se crea una instancia en el monitor
   principal y, si está activado, también en los secundarios; cada una ocupa
   la franja inferior de su pantalla: un cuarto de su alto y todo el ancho.
-  Las barras y la onda nacen del borde inferior y se dibujan a todo el ancho
-  mientras hay sonido; en pausa o silencio no se muestran. La forma se elige
-  en Configs de Caparazón Shell > Música y se apaga desde el mismo selector.
-  Los estilos disponibles son: "bars" (escamas), "waves" (mareas), "solid"
-  (núcleo) y "lightning" (rayos).
+  Las barras y la onda nacen
+  del borde inferior y se dibujan a todo el ancho mientras hay sonido; en
+  pausa o silencio no se muestran. La forma se elige en Diseño del menú
+  secundario y se apaga desde el mismo selector. Estilos: "bars" (escamas),
+  "waves" (mareas), "swell" (oleaje), "solid" (núcleo), "led" (LED),
+  "aurora" (aurora), "embers" (brasas) y "sparkles" (destellos).
 */
 PanelWindow {
     id: root
@@ -28,8 +27,14 @@ PanelWindow {
     screen: modelData
     // El Variants de shell.qml sólo lo crea mientras está activado.
     property bool enabled: false
-    // "bars", "waves", "solid" o "lightning".
+    // "bars", "waves", "swell", "solid", "led", "aurora",
+    // "embers" o "sparkles".
     property string visualizerStyle: "bars"
+    // Los tres estilos clásicos los pinta Spectrum; los demás, su propio
+    // componente. Spectrum se oculta en esos casos.
+    readonly property bool spectrumStyle:
+        root.visualizerStyle === "bars" || root.visualizerStyle === "waves"
+        || root.visualizerStyle === "solid"
     // Alto del visualizador como fracción de la pantalla: un cuarto.
     readonly property real heightFraction: 0.25
 
@@ -76,44 +81,6 @@ PanelWindow {
         height: 0
     }
 
-    // Los niveles del espectro (0..1) que alimentan tanto a Spectrum como
-    // a LightningSpectrum. Se comparten para no leer waves.json dos veces.
-    property var spectrumLevels: []
-
-    // Los bytes que publica el sampler (spectrumfeed.py).
-    FileView {
-        id: waves
-        preload: false
-        blockAllReads: true
-        blockWrites: true
-        Component.onCompleted: data()
-        path: Quickshell.env("HOME") + "/.cache/caparazon/waves.json"
-        watchChanges: true
-        printErrors: false
-        onFileChanged: reload()
-
-        JsonAdapter {
-            id: wavesAdapter
-            property list<int> spec: []
-        }
-    }
-
-    // A 30 fps, como publica el sampler: a 12 el espectro se veía a saltos y
-    // no parecía seguir el ritmo.
-    Timer {
-        running: root.enabled && root.playing
-        interval: 33
-        repeat: true
-        onTriggered: {
-            root.spectrumLevels = SpectrumMath.nextLevels(
-                wavesAdapter.spec, root.spectrumLevels, root.playing,
-                root.visualizerStyle === "solid"
-                    ? SpectrumMath.SOURCE_BARS
-                    : SpectrumMath.BARS,
-                SpectrumMath.ATTACK, SpectrumMath.RELEASE)
-        }
-    }
-
     Item {
         id: stage
 
@@ -127,32 +94,12 @@ PanelWindow {
             }
         }
 
-        // LightningSpectrum va antes que Spectrum para que, en modo "rayos",
-        // sólo se pinte él y no quede Spectrum dibujando detrás.
-        LightningSpectrum {
-            id: lightning
-
-            anchors.fill: parent
-            visible: root.visualizerStyle === "lightning"
-            active: root.enabled && root.playing
-            playing: root.playing
-            values: root.visualizerStyle === "lightning"
-                ? SpectrumMath.resampleLevels(root.spectrumLevels, 48)
-                : []
-            barCount: 48
-            intensity: 0.7
-            maxHeightRatio: 0.72
-            colorLow: Theme.m3Primary
-            colorMid: Theme.m3Primary
-            colorHigh: Theme.m3Primary
-        }
-
         Spectrum {
             id: spectrum
 
             anchors.fill: parent
-            visible: root.visualizerStyle !== "lightning"
-            active: root.enabled && root.playing
+            visible: root.spectrumStyle
+            active: root.enabled && root.playing && root.spectrumStyle
             playing: root.playing
             waveStyle: root.visualizerStyle === "waves"
             solidStyle: root.visualizerStyle === "solid"
@@ -172,6 +119,44 @@ PanelWindow {
             barRadius: 2
             opacity: root.visualizerStyle === "waves" ? 0.86
                 : root.visualizerStyle === "solid" ? 1.0 : 0.58
+        }
+
+        // ── Estilos ambientales ─────────────────────────────────────
+        // Cada uno gestiona su propio feed (LevelsSource) y sólo corre
+        // mientras está seleccionado.
+        SwellVisualizer {
+            anchors.fill: parent
+            visible: root.visualizerStyle === "swell"
+            active: root.enabled && root.visualizerStyle === "swell"
+            playing: root.playing
+        }
+
+        LedVisualizer {
+            anchors.fill: parent
+            visible: root.visualizerStyle === "led"
+            active: root.enabled && root.visualizerStyle === "led"
+            playing: root.playing
+        }
+
+        SparklesVisualizer {
+            anchors.fill: parent
+            visible: root.visualizerStyle === "sparkles"
+            active: root.enabled && root.visualizerStyle === "sparkles"
+            playing: root.playing
+        }
+
+        AuroraVisualizer {
+            anchors.fill: parent
+            visible: root.visualizerStyle === "aurora"
+            active: root.enabled && root.visualizerStyle === "aurora"
+            playing: root.playing
+        }
+
+        EmbersVisualizer {
+            anchors.fill: parent
+            visible: root.visualizerStyle === "embers"
+            active: root.enabled && root.visualizerStyle === "embers"
+            playing: root.playing
         }
     }
 }
