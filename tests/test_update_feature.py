@@ -289,6 +289,13 @@ def test_panel_offers_a_manual_check() -> None:
     assert "UpdateStatus.loaded" in contents
 
 
+def test_update_restarts_the_systemd_shell_service() -> None:
+    contents = UPDATE_SCRIPT.read_text(encoding="utf-8")
+
+    assert "systemctl --user restart caparazon-shell.service" in contents
+    assert "app-caparazon@autostart.service" not in contents
+
+
 def test_installer_registers_the_updater() -> None:
     contents = INSTALLER.read_text(encoding="utf-8")
 

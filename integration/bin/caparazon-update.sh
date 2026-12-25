@@ -2,6 +2,7 @@
 # Actualiza la shell: fusiona origin, reinstala y reinicia quickshell.
 # Uso: caparazon-update.sh <repo> <shell> [rama]
 #
+# El remoto origin es el que manda (en esta instalacion, el fork del usuario).
 # Se lanza desde una unidad transitoria (systemd-run --user) para que el
 # reinicio de la shell no mate al propio actualizador. Todo queda en
 # ~/.cache/caparazon/update.log.
@@ -46,7 +47,7 @@ if [ -x "$repo/install.sh" ]; then
     fi
 fi
 
-if systemctl --user restart app-caparazon@autostart.service 2>/dev/null; then
+if systemctl --user restart caparazon-shell.service 2>/dev/null; then
     echo "shell reiniciada por systemd"
     exit 0
 fi
