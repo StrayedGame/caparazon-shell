@@ -268,7 +268,29 @@ install_bridge() {
     install -m755 "$REPO/integration/bin/ezku-desktops-daemon.py" "$BIN_DIR/"
     install -m755 "$REPO/integration/bin/caparazon-guardian.sh" "$BIN_DIR/"
     install -m755 "$REPO/integration/bin/caparazon-wm.py" "$BIN_DIR/caparazon-wm"
-    install -m755 "$REPO/integration/bin/caparazon-shell-ipc.sh" "$BIN_DIR/caparazon-shell-ipc"
+    install -m755 "$REPO/integration/bin/caparazon-shell-ipc-direct.py" \
+        "$BIN_DIR/caparazon-shell-ipc-direct.py"
+    # El atajo global usa el cliente directo: no arranca el CLI Qt entero
+    # (~70-115 ms) en cada pulsacion. Si no hay compilador, el wrapper de
+    # shell sigue usando Python para hablar con el socket de la shell viva.
+    local compiler="$BIN_DIR/.caparazon-shell-ipc.$$"
+    local compiled=0
+    for cc in "${CC:-}" cc gcc clang; do
+        [ -n "$cc" ] || continue
+        command -v "$cc" >/dev/null 2>&1 || continue
+        if "$cc" -O2 -std=c11 -Wall -Wextra \
+                "$REPO/integration/bin/caparazon-shell-ipc.c" \
+                -o "$compiler" >/dev/null 2>&1; then
+            install -m755 "$compiler" "$BIN_DIR/caparazon-shell-ipc"
+            compiled=1
+            break
+        fi
+    done
+    rm -f "$compiler"
+    if [ "$compiled" -eq 0 ]; then
+        install -m755 "$REPO/integration/bin/caparazon-shell-ipc.sh" \
+            "$BIN_DIR/caparazon-shell-ipc"
+    fi
     install -m755 "$REPO/integration/bin/caparazon-shell-path.sh" "$BIN_DIR/caparazon-shell-path"
     install -m755 "$REPO/integration/bin/niri-solo-maximize" "$BIN_DIR/"
     install -m644 \
@@ -526,6 +548,7 @@ install_shortcut() {
     echo "Instalando el atajo global del menu"
     mkdir -p "$applications"
     sed -e "s|@SHELL_PATH@|$shell_path|g" \
+        -e "s|@IPC_PATH@|$BIN_DIR/caparazon-shell-ipc|g" \
         "$REPO/integration/shortcuts/caparazon-menu.desktop.in" \
         > "$desktop"
     chmod 644 "$desktop"
@@ -753,6 +776,7 @@ uninstall() {
     rm -f "$BIN_DIR/caparazon-update.sh"
     rm -f "$BIN_DIR/caparazon-wm"
     rm -f "$BIN_DIR/caparazon-shell-ipc"
+    rm -f "$BIN_DIR/caparazon-shell-ipc-direct.py"
     rm -f "$BIN_DIR/caparazon-shell-path"
     rm -f "$BIN_DIR/niri-solo-maximize"
     rm -f "$UPDATE_CONF"
@@ -804,9 +828,9 @@ case "$COMMAND" in
         fi
         install_shell_service "$ACTIVE_SHELL_DIR"
         install_scale
+        install_bridge
         install_shortcut "$ACTIVE_SHELL_DIR"
         refresh_shortcut_hint
-        install_bridge
         install_niri_config
         install_niri_icon_theme
         install_updater "$ACTIVE_SHELL_DIR"

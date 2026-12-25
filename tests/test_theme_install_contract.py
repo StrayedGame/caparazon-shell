@@ -252,8 +252,12 @@ def test_installer_registers_the_global_menu_shortcut(tmp_path: Path) -> None:
     )
     assert desktop.is_file()
     content = desktop.read_text(encoding="utf-8")
-    assert "ipc call menu toggle" in content
-    assert str(home / ".config" / "quickshell" / "caparazon") in content
+    assert (
+        f"Exec={home / '.local' / 'bin' / 'caparazon-shell-ipc'} menu toggle"
+        in content
+    )
+    assert "ipc call" not in content
+    assert (home / ".local" / "bin" / "caparazon-shell-ipc").is_file()
     shortcuts = (home / ".config" / "kglobalshortcutsrc").read_text(encoding="utf-8")
     assert "[services][net.local.quickshell-2.desktop]" in shortcuts
     assert "_launch=Meta" in shortcuts

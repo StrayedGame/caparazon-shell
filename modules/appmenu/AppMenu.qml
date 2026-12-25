@@ -24,18 +24,18 @@ PanelWindow {
     required property var menuScreen
 
     readonly property bool opened: menuState ? menuState.opened : false
-    // El Loader de la barra monta esta ventana al abrir. Sin `armed` nacería
-    // ya con `active` en true y los Behavior de entrada no tendrían ninguna
-    // transición que animar; se enciende un turno después del montaje.
+    // El Loader de la barra mantiene esta ventana caliente y mapeada. Sin
+    // `armed` nacería ya con `active` en true y los Behavior de entrada no
+    // tendrían ninguna transición que animar; se enciende un turno después.
     property bool armed: false
     readonly property bool active: armed && opened
         && menuState.activeScreen === screen
     property bool closing: false
 
     readonly property int animDuration: 220
-    // Lenguaje unificado de apertura/cierre (ver tests/test_menus_animacion.py):
-    // abrir con OutQuint y elevar; cerrar con despedida rapida sin cascada.
-    readonly property int animOpen: 260
+    // Apertura de AppMenu: escala/posición 20 ms más rápidas que las 260 ms
+    // originales; el cierre mantiene animClose.
+    readonly property int animOpen: 240
     readonly property int animClose: 170
     readonly property int cardWidth: Math.min(860,
         Math.max(640, Math.round((screen ? screen.width : 1920) * 0.60)))
@@ -1396,11 +1396,19 @@ PanelWindow {
         return Qt.formatTime(date, "hh:mm");
     }
 
-    // La ventana vive solo mientras el menu esta abierto o cerrando (ver
-    // Bar.qml): se mapea solo en la pantalla que lo abrio.
-    visible: (root.opened || root.closing)
-        && root.menuState
-        && root.menuState.activeScreen === root.menuScreen
+    // La ventana permanece mapeada en caliente (ver Bar.qml): desmapearla y
+    // volver a mapearla cuesta ~100 ms de sincronía de escena en cada
+    // apertura. Cerrada se ve con opacidad 0 y la máscara vacía deja pasar
+    // todos los clics sin bloquear el escritorio.
+    visible: true
+    mask: Region {
+        x: 0
+        y: 0
+        width: (root.opened || root.closing)
+            ? (root.screen ? root.screen.width : root.width) : 0
+        height: (root.opened || root.closing)
+            ? (root.screen ? root.screen.height : root.height) : 0
+    }
     anchors { top: true; left: true; right: true; bottom: true }
     exclusionMode: ExclusionMode.Ignore
     aboveWindows: true
@@ -1437,9 +1445,10 @@ PanelWindow {
     }
 
     Component.onCompleted: {
-        // El Loader monta la ventana al abrir: `armed` se enciende un turno
-        // después para que los Behavior de entrada tengan transición, y va
-        // antes del callLater de foco para que éste ya vea `active` en true.
+        // La ventana puede nacer ya abierta (otra pantalla): `armed` se
+        // enciende un turno después para que los Behavior de entrada tengan
+        // transición, y va antes del callLater de foco para que éste ya vea
+        // `active` en true.
         Qt.callLater(function() {
             root.armed = true;
         });
@@ -1603,16 +1612,19 @@ PanelWindow {
         anchors.centerIn: parent
         width: root.cardWidth
         height: root.cardHeight
+        // Fundido de entrada de 220 ms (20 ms más que el original) y salida
+        // con la duración del cierre, para que la tarjeta aparezca suave.
         opacity: root.active ? 1 : 0
         scale: root.active ? 1 : 0.92
         transformOrigin: Item.Center
 
         Behavior on opacity {
             NumberAnimation {
-                duration: root.active ? 200 : root.animClose
+                duration: root.active ? 220 : root.animClose
                 easing.type: Easing.OutCubic
             }
         }
+
         Behavior on scale {
             NumberAnimation {
                 duration: root.active ? root.animOpen : root.animClose

@@ -21,6 +21,7 @@ PanelWindow {
     screen: modelData
     property var powerMenuState: null
     property var appMenuState: null
+    property bool warmAppMenu: false
     property var secondMenuState: null
     property var clipboardHistory: null
     property var notificationHistory: null
@@ -960,10 +961,10 @@ PanelWindow {
     }
 
     Loader {
-        // El menu se monta al abrir y se destruye al cerrar: mantener las
-        // tres ventanas vivas en cada barra costaba decenas de MB. PowerMenu
-        // usa `armed` para conservar la animacion de entrada aunque el
-        // componente nazca ya abierto.
+        // PowerMenu se monta al abrir y se destruye al cerrar (mantener las
+        // tres ventanas vivas en cada barra costaba decenas de MB). `armed`
+        // conserva la animacion de entrada aunque el componente nazca ya
+        // abierto.
         active: bar.powerMenuState !== null
             && (bar.powerMenuState.opened || bar.powerMenuState.closing)
             && bar.powerMenuState.activeScreen === bar.modelData
@@ -974,10 +975,17 @@ PanelWindow {
         }
     }
 
+    // El menú de apps queda precalentado en la pantalla del atajo: crear y
+    // mapear AppMenu cuesta ~130 ms de sincronía de escena la primera vez y
+    // ~110 ms cada vez que se recrea la ventana. Mantener esa única ventana
+    // mapeada (oculta con opacidad 0 y región de entrada vacía) deja la
+    // apertura en ~25 ms sin tocar las animaciones. PowerMenu y SecondMenu
+    // siguen montándose sólo mientras están abiertos o cerrando.
     Loader {
         active: bar.appMenuState !== null
-            && (bar.appMenuState.opened || bar.appMenuState.closing)
-            && bar.appMenuState.activeScreen === bar.modelData
+            && (bar.warmAppMenu
+                || ((bar.appMenuState.opened || bar.appMenuState.closing)
+                    && bar.appMenuState.activeScreen === bar.modelData))
         sourceComponent: AppMenu {
             screen: bar.screen
             menuScreen: bar.modelData

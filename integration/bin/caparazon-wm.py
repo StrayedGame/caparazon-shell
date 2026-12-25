@@ -138,14 +138,39 @@ def _parse_busctl_string(raw: str) -> str:
 # --- pantallas ---------------------------------------------------------------
 
 
-def active_output_kwin() -> str:
+def _kwin_active_output_call() -> tuple[bool, str]:
+    """Devuelve (kwin_responde, salida_activa) con una sola llamada a busctl."""
     busctl = shutil.which("busctl")
     if not busctl:
-        return ""
+        return False, ""
     probe = run(
         [busctl, "--user", "call", BUS_KWIN, "/KWin", BUS_KWIN, "activeOutputName"]
     )
-    return _parse_busctl_string(probe.stdout)
+    return probe.returncode == 0, _parse_busctl_string(probe.stdout)
+
+
+def active_output_kwin() -> str:
+    return _kwin_active_output_call()[1]
+
+
+def active_output() -> str:
+    """Resuelve la salida activa detectando el compositor en una sola sonda.
+
+    Abrir el menú de apps consulta este subcomando en la ruta crítica; detectar
+    y consultar por separado duplicaba la llamada a busctl en KWin.
+    """
+    if os.environ.get("NIRI_SOCKET"):
+        return active_output_niri()
+    kwin_ok, name = _kwin_active_output_call()
+    if kwin_ok:
+        return name
+    _discover_niri_socket()
+    niri = shutil.which("niri")
+    if niri:
+        ver = run([niri, "msg", "version"], timeout=3.0)
+        if ver.returncode == 0:
+            return active_output_niri()
+    return ""
 
 
 def active_output_niri() -> str:
@@ -5207,12 +5232,7 @@ def main(argv: list[str] | None = None) -> int:
         print(detect_compositor())
         return 0
     if cmd == "active-output":
-        out = (
-            active_output_niri()
-            if detect_compositor() == "niri"
-            else active_output_kwin()
-        )
-        print(out)
+        print(active_output())
         return 0
     if cmd == "primary-output":
         out = (

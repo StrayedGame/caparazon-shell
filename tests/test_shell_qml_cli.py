@@ -18,6 +18,12 @@ def test_shell_uses_caparazon_wm_active_output() -> None:
     assert "org.kde.KWin" not in contents
 
 
+def test_shell_abre_el_menu_sin_esperar_al_cli_con_una_sola_pantalla() -> None:
+    contents = SHELL.read_text(encoding="utf-8")
+    assert "if (screens.length === 1)" in contents
+    assert "shellRoot.appMenuState.open(screens[0]);" in contents
+
+
 def test_workspaces_pager_uses_cli_workspace_switch() -> None:
     contents = WORKSPACES.read_text(encoding="utf-8")
     assert '"caparazon-wm"' in contents

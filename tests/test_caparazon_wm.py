@@ -416,6 +416,22 @@ def test_active_output_niri() -> None:
     assert result.stdout.strip() == "HDMI-A-1"
 
 
+def test_active_output_consulta_kwin_una_sola_vez(tmp_path: Path) -> None:
+    log = tmp_path / "busctl.log"
+    fake_busctl = """#!/bin/sh
+printf '%s\\n' "$*" >> "$FAKE_BUSCTL_LOG"
+echo 's "DP-1"'
+"""
+    result = _run_cli(
+        ["active-output"],
+        env_extra={"FAKE_BUSCTL_LOG": str(log)},
+        fake_bin={"busctl": fake_busctl, "niri": FAKE_NIRI_FAIL},
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "DP-1"
+    assert len(log.read_text(encoding="utf-8").splitlines()) == 1
+
+
 def test_primary_output_kwin() -> None:
     result = _run_cli(
         ["primary-output"],

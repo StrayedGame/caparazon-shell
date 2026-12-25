@@ -386,6 +386,18 @@ ShellRoot {
         return null;
     }
 
+    // Pantalla activa (ventana enfocada o cursor) vía caparazon-wm. Con una
+    // sola salida no hace falta consultarla: esperar al CLI (~150 ms) retrasa
+    // la apertura del menú sin cambiar la pantalla elegida.
+    function openAppMenu() {
+        const screens = Quickshell.screens;
+        if (screens.length === 1) {
+            shellRoot.appMenuState.open(screens[0]);
+            return;
+        }
+        activeOutputQuery.running = true;
+    }
+
     // Pantalla activa (ventana enfocada o cursor) vía caparazon-wm; el
     // backend kwin/niri resuelve el nombre y el menú abre ahí.
     Process {
@@ -424,12 +436,12 @@ ShellRoot {
             if (shellRoot.appMenuState.opened)
                 shellRoot.appMenuState.close();
             else
-                activeOutputQuery.running = true;
+                shellRoot.openAppMenu();
         }
 
         function open(): void {
             if (!shellRoot.appMenuState.opened)
-                activeOutputQuery.running = true;
+                shellRoot.openAppMenu();
         }
 
         function close(): void {
@@ -517,6 +529,9 @@ ShellRoot {
             workspacesService: workspacesSvc
             powerMenuState: shellRoot.powerMenuState
             appMenuState: shellRoot.appMenuState
+            // El menú de apps se mantiene precalentado y mapeado en la
+            // pantalla donde abre el atajo; los otros dos siguen bajo demanda.
+            warmAppMenu: modelData === shellRoot.appMenuScreen()
             secondMenuState: shellRoot.secondMenuState
             quickState: shellRoot.quickState
             clipboardHistory: clipboardHistoryService

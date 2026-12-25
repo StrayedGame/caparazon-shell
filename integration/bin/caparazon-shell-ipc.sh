@@ -33,4 +33,14 @@ if [ -z "$target_dir" ]; then
     exit 1
 fi
 
+# Entrega directa al socket de Quickshell: evita arrancar el CLI Qt entero
+# (~70-115 ms) en cada pulsacion del atajo. Si no encuentra la instancia viva
+# (o no hay Python), conserva el camino clasico con `quickshell ipc call`.
+DIRECT="$SELF_DIR/caparazon-shell-ipc-direct.py"
+if [ -r "$DIRECT" ] && command -v python3 >/dev/null 2>&1; then
+    if python3 -S "$DIRECT" "$target_dir" "$@" 2>/dev/null; then
+        exit 0
+    fi
+fi
+
 exec quickshell -p "$target_dir" ipc call "$@"
